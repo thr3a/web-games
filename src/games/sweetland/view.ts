@@ -186,7 +186,7 @@ const buildShovel = (
   shadowed(group);
 
   const update = (pose: ShovelPose) => {
-    const yaw = pose.yaw + params.dustpanYaw * DEG;
+    const yaw = pose.panYaw;
     body.position.set(pose.hinge.x, pose.hinge.y, pose.hinge.z);
     body.rotation.y = yaw;
     pan.position.copy(body.position);
@@ -487,7 +487,7 @@ export const createMachineView = (params: Params, capacity: number): MachineView
       shelves.group.rotation.y = yaw;
       decorGroup.add(shadowed(shelves.group));
       const decorShovel = buildShovel(p, shovelMaterials);
-      decorShovel.update(armToPose(p, yaw + p.yawWait * DEG, p.armAngleWait * DEG, p.dropTilt * DEG));
+      decorShovel.update(armToPose(p, yaw + p.yawWait * DEG, p.armAngleWait * DEG, p.dropTilt * DEG, yaw));
       decorGroup.add(decorShovel.group);
     }
   };

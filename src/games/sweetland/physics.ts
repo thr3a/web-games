@@ -70,6 +70,8 @@ export type ShovelPose = {
   yaw: number;
   armAngle: number;
   tilt: number;
+  // 本体の板とちりとりの向き（絶対角）。アームが旋回しても回らず、席の棚に対して決まった向きを保つ。
+  panYaw: number;
   // 蝶番（ちりとりの付け根）の位置
   hinge: { x: number; y: number; z: number };
   // アームの先端（本体の板の上端）
@@ -110,8 +112,6 @@ export const CANDY_COLORS = [
   0xff4d6d, 0xff9f1c, 0xffd23f, 0x7bd389, 0x3bb4f2, 0x9b5de5, 0xf15bb5, 0x00c2a8, 0xff6f3c, 0xe63946, 0x8ac926, 0x4361ee
 ];
 
-const easeIn = (s: number) => s * s;
-const easeOut = (s: number) => 1 - (1 - s) * (1 - s);
 const smooth = (s: number) => s * s * (3 - 2 * s);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -122,7 +122,8 @@ const bottomArmAngle = (p: Params) => {
   return Math.asin(Math.min(1, Math.max(-1, sin)));
 };
 
-export const armToPose = (p: Params, yaw: number, armAngle: number, tilt: number): ShovelPose => {
+// seatYaw は席の向き（自分の席は 0）。ちりとりの向きは席の棚を基準にする。
+export const armToPose = (p: Params, yaw: number, armAngle: number, tilt: number, seatYaw = 0): ShovelPose => {
   const tipR = p.armPivotRadius + p.armLength * Math.cos(armAngle);
   const tipY = p.armPivotHeight + p.armLength * Math.sin(armAngle);
   const hingeY = tipY - p.bodyLength;
@@ -130,22 +131,29 @@ export const armToPose = (p: Params, yaw: number, armAngle: number, tilt: number
     yaw,
     armAngle,
     tilt,
+    panYaw: seatYaw + p.dustpanYaw * DEG,
     hinge: { x: tipR * Math.sin(yaw), y: hingeY, z: tipR * Math.cos(yaw) },
     tip: { r: tipR, y: tipY }
   };
 };
 
-// 状態と経過時間からショベルの姿勢を決める。降りるときは先に横へ回ってから沈み、戻るときは先に上がってから回る。
-const shovelPose = (p: Params, phase: ShovelPhase, t: number, tiltFrom: number, tiltNow: number): ShovelPose => {
+// 状態と経過時間からショベルの姿勢を決める。
+// ちりとりはアームが旋回しても回らず、棚の側へ張り出したままになる。柱の周りを回る途中で、張り出した先が
+// 柱や柱の前のブロックに食い込まないように、回るのは「上げた角度」（柱から一番離れて、棚の飴より高い位置）のときだけにする。
+// 降りるとき: 傾きを戻す → 外へ出る → 回る → 沈む。戻るとき: 回る → 柱側へ寄る。
+export const shovelPose = (p: Params, phase: ShovelPhase, t: number, tiltFrom: number, tiltNow: number): ShovelPose => {
   const wait = p.armAngleWait * DEG;
   const bottom = bottomArmAngle(p);
   const lift = p.armAngleLift * DEG;
   const yawWait = p.yawWait * DEG;
   const yawBottom = p.yawBottom * DEG;
+  // s の a〜b の区間を 0〜1 になめらかに写す
+  const span = (s: number, a: number, b: number) => smooth(clamp01((s - a) / (b - a)));
   if (phase === 'descend') {
     const s = clamp01(t / p.descendSec);
-    const tilt = lerp(tiltFrom, 0, smooth(clamp01(s * 1.6)));
-    return armToPose(p, lerp(yawWait, yawBottom, easeOut(s)), lerp(wait, bottom, easeIn(s)), tilt);
+    const tilt = lerp(tiltFrom, 0, span(s, 0, 0.3));
+    const arm = lerp(wait, lift, span(s, 0.1, 0.4)) + (bottom - lift) * span(s, 0.65, 1);
+    return armToPose(p, lerp(yawWait, yawBottom, span(s, 0.3, 0.8)), arm, tilt);
   }
   if (phase === 'dwell') return armToPose(p, yawBottom, bottom, 0);
   if (phase === 'rise') {
@@ -154,7 +162,7 @@ const shovelPose = (p: Params, phase: ShovelPhase, t: number, tiltFrom: number, 
   }
   if (phase === 'return') {
     const s = clamp01(t / p.returnSec);
-    return armToPose(p, lerp(yawBottom, yawWait, easeIn(s)), lerp(lift, wait, easeOut(s)), 0);
+    return armToPose(p, lerp(yawBottom, yawWait, span(s, 0, 0.6)), lerp(lift, wait, span(s, 0.45, 1)), 0);
   }
   if (phase === 'hold') return armToPose(p, yawWait, wait, 0);
   if (phase === 'drop') {
@@ -177,8 +185,8 @@ const yawTiltQuat = (yaw: number, tilt: number) => {
 };
 
 // 局所座標の点を yaw と tilt で回して world へ（ちりとりの中にあるかの判定用に逆変換も用意する）
-const toDustpanLocal = (pose: ShovelPose, dustpanYaw: number, x: number, y: number, z: number) => {
-  const yaw = pose.yaw + dustpanYaw;
+const toDustpanLocal = (pose: ShovelPose, x: number, y: number, z: number) => {
+  const yaw = pose.panYaw;
   const dx = x - pose.hinge.x;
   const dy = y - pose.hinge.y;
   const dz = z - pose.hinge.z;
@@ -487,8 +495,8 @@ export const createSim = (R: Rapier, params: Params, seed = 1): Sim => {
   const pusherZ = () => L.upperCenterZ + (params.pusherStroke / 2) * Math.sin(pusherPhase);
 
   const placeShovel = (pose: ShovelPose, immediate: boolean) => {
-    const bodyRot = yawQuat(pose.yaw + params.dustpanYaw * DEG);
-    const panRot = yawTiltQuat(pose.yaw + params.dustpanYaw * DEG, pose.tilt);
+    const bodyRot = yawQuat(pose.panYaw);
+    const panRot = yawTiltQuat(pose.panYaw, pose.tilt);
     if (immediate) {
       shovelBody.setTranslation(pose.hinge, true);
       shovelBody.setRotation(bodyRot, true);
@@ -540,7 +548,7 @@ export const createSim = (R: Rapier, params: Params, seed = 1): Sim => {
   };
 
   const inDustpan = (x: number, y: number, z: number) => {
-    const local = toDustpanLocal(currentPose, params.dustpanYaw * DEG, x, y, z);
+    const local = toDustpanLocal(currentPose, x, y, z);
     return (
       Math.abs(local.x) < params.dustpanWidth / 2 + 0.5 &&
       local.z > -0.5 &&
