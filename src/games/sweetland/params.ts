@@ -69,7 +69,7 @@ const DEFS = {
   },
   armPivotHeight: { value: 29, min: 0, max: 80, step: 0.5, label: 'アーム軸の高さ', folder: 'ショベル' },
   armLength: { value: 75, min: 20, max: 120, step: 0.5, label: 'アームの長さ', folder: 'ショベル' },
-  bodyLength: { value: 20, min: 10, max: 60, step: 0.5, label: '本体の板の長さ', folder: 'ショベル' },
+  bodyLength: { value: 20, min: 10, max: 60, step: 0.5, label: 'スティックの長さ', folder: 'ショベル' },
   armAngleWait: { value: 30, min: 0, max: 80, step: 0.5, label: '待機時のアーム角', folder: 'ショベル' },
   armAngleLift: { value: 15, min: -10, max: 60, step: 0.5, label: '真上に上がった後のアーム角', folder: 'ショベル' },
   bottomHeight: { value: 0.8, min: -2, max: 15, step: 0.1, label: '降りる深さ（床からの高さ）', folder: 'ショベル' },
@@ -85,7 +85,7 @@ const DEFS = {
   autoDropSec: { value: 10, min: 1, max: 60, step: 0.5, label: '自動投下までの秒数', folder: 'ショベル' },
   dustpanWidth: { value: 14, min: 6, max: 24, step: 0.5, label: 'ちりとりの幅', folder: 'ショベル', rebuild: true },
   dustpanDepth: { value: 9, min: 4, max: 16, step: 0.5, label: 'ちりとりの奥行き', folder: 'ショベル', rebuild: true },
-  sideHeight: { value: 5, min: 0, max: 12, step: 0.5, label: '側板の高さ', folder: 'ショベル', rebuild: true },
+  backHeight: { value: 6, min: 0, max: 12, step: 0.5, label: '背板の高さ', folder: 'ショベル', rebuild: true },
   shovelFriction: { value: 0.5, min: 0, max: 1.5, step: 0.01, label: 'ショベルの摩擦', folder: 'ショベル' }
 } satisfies Record<string, ParamDef>;
 

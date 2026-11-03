@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Params } from './params';
-import { armToPose, type Candy, guideSegment, LAYOUT, type ShovelPose } from './physics';
+import { armToPose, type Candy, guideSegment, LAYOUT, type ShovelPose, STICK_HALF_WIDTH } from './physics';
 
 // 見た目だけを作るモジュール。物理の形（physics.ts の LAYOUT）に合わせて置く。
 
@@ -21,10 +21,10 @@ const COLORS = {
   lowerTopA: 0x7fd6f2,
   lowerTopB: 0xffb3d1,
   shelfSide: 0xf4f1ec,
-  arm: 0xffffff,
-  body: 0xf48fb1,
-  cover: 0xff9f43,
   dustpan: 0xc9d1d9,
+  boom: 0xffb703,
+  barrel: 0x4a4458,
+  rod: 0xe8edf2,
   chute: 0x1b1023
 };
 
@@ -124,66 +124,91 @@ const buildShelves = (materials: { upper: THREE.Material[]; lower: THREE.Materia
   return { group, upper };
 };
 
-// 三角の側板（奥が高く、手前が低い）
-const sideGeometry = (depth: number, height: number, thickness: number) => {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, 0);
-  shape.lineTo(depth, 0);
-  shape.lineTo(0, height);
-  shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
-  // Shape の x を奥行き(+z)、y を高さに向け、押し出し方向を幅(x)にする
-  geometry.rotateY(-Math.PI / 2);
-  return geometry;
-};
-
 export type ShovelView = {
   group: THREE.Group;
   update: (pose: ShovelPose) => void;
 };
 
-const buildShovel = (
-  params: Params,
-  materials: { arm: THREE.Material; body: THREE.Material; cover: THREE.Material; pan: THREE.Material }
-): ShovelView => {
+type ShovelMaterials = {
+  boom: THREE.Material;
+  pan: THREE.Material;
+  barrel: THREE.Material;
+  rod: THREE.Material;
+};
+
+const UP = new THREE.Vector3(0, 1, 0);
+
+// 高さ 1 の円柱を、点 a から点 b までの棒として置く
+const placeBetween = (mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) => {
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const length = dir.length();
+  mesh.position.copy(a).addScaledVector(dir, 0.5);
+  if (length > 1e-6) mesh.quaternion.setFromUnitVectors(UP, dir.divideScalar(length));
+  mesh.scale.set(1, Math.max(length, 1e-3), 1);
+};
+
+// ショベルカーのような形のショベル。太いブーム 1 本の先に縦のスティックが下がり、その下端に
+// 背板と底板が一体の ᒧ のバケット（ちりとり）が蝶番で付く。ブームの上からスティックの上端へ油圧シリンダーを渡す。
+const buildShovel = (params: Params, materials: ShovelMaterials): ShovelView => {
   const group = new THREE.Group();
   const W = params.dustpanWidth;
   const D = params.dustpanDepth;
   const plate = 0.9;
+  // スティックはブームの先より少し上まで伸ばして、そこにシリンダーをつなぐ
+  const stickOver = 6;
 
+  // ブーム。柱の外に出ている部分だけ描く。
   const armYaw = new THREE.Group();
   group.add(armYaw);
-  const bars = [0, -5].map((offset) => {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(3, 2.2, 1), materials.arm);
-    armYaw.add(bar);
-    return { bar, offset };
-  });
+  const boom = new THREE.Mesh(new THREE.BoxGeometry(4, 3.6, 1), materials.boom);
+  armYaw.add(boom);
 
+  // 傾かない部分（スティック・蝶番）。向きは panYaw だけ。
   const body = new THREE.Group();
   group.add(body);
-  const plateMesh = new THREE.Mesh(new THREE.BoxGeometry(W, params.bodyLength, plate), materials.body);
-  plateMesh.position.set(0, params.bodyLength / 2, -plate / 2);
-  body.add(plateMesh);
-  const coverHeight = Math.min(12, params.bodyLength * 0.4);
-  const cover = new THREE.Mesh(new THREE.BoxGeometry(W + 1.2, coverHeight, 3), materials.cover);
-  cover.position.set(0, params.bodyLength - coverHeight / 2, -1.2);
-  body.add(cover);
+  const stickLength = params.bodyLength + stickOver;
+  const stick = new THREE.Mesh(new THREE.BoxGeometry(STICK_HALF_WIDTH * 2, stickLength, 2.4), materials.boom);
+  stick.position.set(0, stickLength / 2, -plate * 1.5);
+  body.add(stick);
+  // 蝶番のピン。どこを軸に傾くかが見えるようにする。
+  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, W + 1, 12), materials.rod);
+  pin.rotation.z = Math.PI / 2;
+  pin.position.set(0, -0.2, -0.4);
+  body.add(pin);
+  // ピンの両端の耳
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3, 2.4), materials.rod);
+    ear.position.set(side * (W / 2 - 1.5), 1, -plate * 1.2);
+    body.add(ear);
+  }
 
+  // 傾く部分（バケット）
   const pan = new THREE.Group();
   pan.rotation.order = 'YXZ';
   group.add(pan);
-  const bottom = new THREE.Mesh(new THREE.BoxGeometry(W, plate, D), materials.pan);
-  bottom.position.set(0, -plate / 2, D / 2);
-  pan.add(bottom);
-  if (params.sideHeight > 0) {
-    for (const side of [-1, 1]) {
-      const mesh = new THREE.Mesh(sideGeometry(D, params.sideHeight + plate, plate), materials.pan);
-      // 押し出しは -x 向きなので、右側は外側の面から内側へ、左側は内側の面から外側へ並べる
-      mesh.position.set(side > 0 ? W / 2 : -W / 2 + plate, -plate, 0);
-      pan.add(mesh);
-    }
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(W, plate, D), materials.pan);
+  floor.position.set(0, -plate / 2, D / 2);
+  pan.add(floor);
+  if (params.backHeight > 0) {
+    const back = new THREE.Mesh(new THREE.BoxGeometry(W, params.backHeight + plate, plate), materials.pan);
+    back.position.set(0, (params.backHeight - plate) / 2, -plate / 2);
+    pan.add(back);
+    // 背板の上端のふち。ᒧ の角が分かるように色を変える
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(W + 0.4, 1, plate + 0.6), materials.boom);
+    rim.position.set(0, params.backHeight, -plate / 2);
+    pan.add(rim);
   }
+
+  // 油圧シリンダー（太い筒と細いロッド）
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 1, 14), materials.barrel);
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1, 10), materials.rod);
+  group.add(barrel, rod);
+
   shadowed(group);
+
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const mid = new THREE.Vector3();
 
   const update = (pose: ShovelPose) => {
     const yaw = pose.panYaw;
@@ -192,18 +217,25 @@ const buildShovel = (
     pan.position.copy(body.position);
     pan.rotation.set(pose.tilt, yaw, 0);
 
-    // アームは柱の外に出ている部分だけ描く。平行リンクなので 2 本とも同じ角度。
     armYaw.rotation.y = pose.yaw;
     const cos = Math.cos(pose.armAngle);
     const sin = Math.sin(pose.armAngle);
     const start = cos > 0.05 ? Math.max(0, (L.columnRadius - 2 - params.armPivotRadius) / cos) : 0;
     const length = Math.max(0.5, params.armLength - start);
-    const mid = start + length / 2;
-    for (const { bar, offset } of bars) {
-      bar.scale.z = length;
-      bar.position.set(0, params.armPivotHeight + offset + sin * mid, params.armPivotRadius + cos * mid);
-      bar.rotation.x = -pose.armAngle;
-    }
+    const center = start + length / 2;
+    boom.scale.z = length;
+    boom.position.set(0, params.armPivotHeight + sin * center, params.armPivotRadius + cos * center);
+    boom.rotation.x = -pose.armAngle;
+
+    // ブーム上の点（根元からの距離 along、ブームに垂直な上向きのずれ u）を world 座標にする
+    const along = start + length * 0.3;
+    const u = 2.8;
+    const r = params.armPivotRadius + cos * along - sin * u;
+    a.set(r * Math.sin(pose.yaw), params.armPivotHeight + sin * along + cos * u, r * Math.cos(pose.yaw));
+    b.set(pose.hinge.x, pose.hinge.y + params.bodyLength + stickOver - 1.5, pose.hinge.z);
+    mid.lerpVectors(a, b, 0.6);
+    placeBetween(barrel, a, mid);
+    placeBetween(rod, a, b);
   };
   return { group, update };
 };
@@ -432,11 +464,11 @@ export const createMachineView = (params: Params, capacity: number): MachineView
   const upperRestZ = mine.upper.position.z;
 
   const shovelMaterials = {
-    arm: keep(standard(COLORS.arm, { roughness: 0.4 })),
-    body: keep(standard(COLORS.body)),
-    cover: keep(standard(COLORS.cover)),
     // 環境マップが無いので、金属感を強くすると真っ黒に見える
-    pan: keep(standard(COLORS.dustpan, { metalness: 0.45, roughness: 0.35 }))
+    pan: keep(standard(COLORS.dustpan, { metalness: 0.45, roughness: 0.35 })),
+    boom: keep(standard(COLORS.boom, { roughness: 0.45 })),
+    barrel: keep(standard(COLORS.barrel, { roughness: 0.5 })),
+    rod: keep(standard(COLORS.rod, { metalness: 0.4, roughness: 0.25 }))
   };
 
   const decorGroup = new THREE.Group();

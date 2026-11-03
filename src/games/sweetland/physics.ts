@@ -64,6 +64,9 @@ export const guideSegment = (guide: (typeof LAYOUT.guides)[number]) => {
   };
 };
 
+// ショベルのスティック（バケットを吊る縦の棒）の半幅。見た目もこれに合わせる
+export const STICK_HALF_WIDTH = 1.2;
+
 export type ShovelPhase = 'idle' | 'descend' | 'dwell' | 'rise' | 'return' | 'hold' | 'drop';
 
 export type ShovelPose = {
@@ -336,46 +339,36 @@ export const createSim = (R: Rapier, params: Params, seed = 1): Sim => {
   const W = params.dustpanWidth / 2;
   const D = params.dustpanDepth;
   const plate = 0.9;
-  // 本体の板は蝶番の後ろ側（柱側）に立つ
+  // ショベルは、ショベルカーのような形にする。傾かない細いスティックの下端に、背板と底板が一体の
+  // バケットが蝶番で付く。側板は無く、プレイヤーから真横に見ると ᒧ（底板＋背板）の形になる。
+  // スティックは蝶番の後ろ側（柱側）、背板のさらに後ろに立つ。
   shovelColliders.push(
     world.createCollider(
-      R.ColliderDesc.cuboid(W, params.bodyLength / 2, plate / 2).setTranslation(0, params.bodyLength / 2, -plate / 2),
+      R.ColliderDesc.cuboid(STICK_HALF_WIDTH, params.bodyLength / 2, plate / 2).setTranslation(
+        0,
+        params.bodyLength / 2,
+        -plate * 1.5
+      ),
       shovelBody
     )
   );
-  // ちりとりの底板
+  // バケットの背板（底板といっしょに傾く）
+  if (params.backHeight > 0) {
+    shovelColliders.push(
+      world.createCollider(
+        R.ColliderDesc.cuboid(W, (params.backHeight + plate) / 2, plate / 2).setTranslation(
+          0,
+          (params.backHeight - plate) / 2,
+          -plate / 2
+        ),
+        dustpan
+      )
+    );
+  }
+  // バケットの底板
   shovelColliders.push(
     world.createCollider(R.ColliderDesc.cuboid(W, plate / 2, D / 2).setTranslation(0, -plate / 2, D / 2), dustpan)
   );
-  // 左右の三角の側板（奥が高く、手前に向かって低くなる）
-  if (params.sideHeight > 0) {
-    for (const side of [-1, 1]) {
-      const x0 = side * W;
-      const x1 = side * (W - plate);
-      const pts = new Float32Array([
-        x0,
-        -plate,
-        0,
-        x0,
-        params.sideHeight,
-        0,
-        x0,
-        -plate,
-        D,
-        x1,
-        -plate,
-        0,
-        x1,
-        params.sideHeight,
-        0,
-        x1,
-        -plate,
-        D
-      ]);
-      const desc = R.ColliderDesc.convexHull(pts);
-      if (desc) shovelColliders.push(world.createCollider(desc, dustpan));
-    }
-  }
 
   // 飴
   const candies: Candy[] = [];
@@ -554,7 +547,7 @@ export const createSim = (R: Rapier, params: Params, seed = 1): Sim => {
       local.z > -0.5 &&
       local.z < params.dustpanDepth + 1 &&
       local.y > -0.5 &&
-      local.y < Math.max(params.sideHeight, 3) + 6
+      local.y < Math.max(params.backHeight, 3) + 6
     );
   };
 
