@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { GuidePage } from '../games/sagrada/ui/Guide';
-import { PAGE_TITLE } from '../games/sagrada/ui/guideText';
+import { PAGE_TITLE } from '../games/sagrada/ui/church';
+import { FailedScreen } from '../games/sagrada/ui/FailedScreen';
 import { Walkthrough } from '../games/sagrada/ui/Walkthrough';
 import './Sagrada.css';
 
@@ -16,7 +16,7 @@ const Sagrada = () => {
     };
   }, []);
 
-  return <div className='sagrada-page'>{failed ? <GuidePage /> : <Walkthrough onFail={fail} />}</div>;
+  return <div className='sagrada-page'>{failed ? <FailedScreen /> : <Walkthrough onFail={fail} />}</div>;
 };
 
 export default Sagrada;

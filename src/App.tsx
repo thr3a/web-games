@@ -1,4 +1,4 @@
-import { type ComponentType, lazy, Suspense } from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import About from './pages/About';
 import Home from './pages/Home';
@@ -12,11 +12,7 @@ const PalmDebug = lazy(() => import('./pages/PalmDebug'));
 const Shibuya = lazy(() => import('./pages/Shibuya'));
 const Sweetland = lazy(() => import('./pages/Sweetland'));
 const Sistine = lazy(() => import('./pages/Sistine'));
-
-// サグラダ・ファミリアは手元だけのページで、Git に入れていない。ファイルが無い環境では、ルートごと省く
-const sagradaPages = import.meta.glob<{ default: ComponentType }>('./pages/Sagrada.tsx');
-const [loadSagrada] = Object.values(sagradaPages);
-const Sagrada = loadSagrada && lazy(loadSagrada);
+const Sagrada = lazy(() => import('./pages/Sagrada'));
 
 const App = () => {
   return (

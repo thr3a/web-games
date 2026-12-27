@@ -1,7 +1,7 @@
 // 準備ができるまで見せる画面。堂内の写真の前で、尖塔が回る。
 
 import { type CSSProperties, useState } from 'react';
-import { CHURCH, guideImage, guideImageSizes } from './guideText';
+import { CHURCH } from './church';
 
 const TURN_TIME = 4800;
 const SIDES = 8;
@@ -16,7 +16,13 @@ export const LoadingScreen = () => {
   const [delay] = useState(() => -(performance.now() % TURN_TIME));
   return (
     <div className='loading opening' role='status'>
-      <img src={guideImage('Nave')} srcSet={guideImageSizes('Nave')} sizes='100vw' fetchPriority='high' alt='' />
+      <img
+        src='/sagrada/nave.webp'
+        srcSet='/sagrada/nave-640.webp 640w, /sagrada/nave.webp 1344w'
+        sizes='100vw'
+        fetchPriority='high'
+        alt=''
+      />
       <div>
         Opening {CHURCH.name}…
         <div className='spire' aria-hidden='true'>

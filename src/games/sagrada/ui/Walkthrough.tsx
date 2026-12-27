@@ -5,9 +5,8 @@ import { sagrada, type ViewName } from '../sagrada';
 import { createStudio, type Studio } from '../studio/studio';
 import type { Lighting } from '../types';
 import { LIGHTING_NAMES, LIGHTINGS, readAddress, VIEW_NAMES, writeAddress } from './address';
+import { CHURCH } from './church';
 import { FloorPlan } from './FloorPlan';
-import { Guide } from './Guide';
-import { CHURCH } from './guideText';
 import { Icon, type IconName } from './Icon';
 import { LoadingScreen } from './LoadingScreen';
 
@@ -26,7 +25,6 @@ const download = (image: Blob, name: string) => {
 
 export const Walkthrough = ({ onFail }: { onFail: () => void }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const guideRef = useRef<HTMLDialogElement>(null);
   const saving = useRef<AbortController>(null);
   const [initial] = useState(() => readAddress(location.search));
   // 堂内に入れるようになったら入る
@@ -150,13 +148,6 @@ export const Walkthrough = ({ onFail }: { onFail: () => void }) => {
     }
   };
 
-  const openGuide = () => {
-    const guide = guideRef.current;
-    if (!guide) return;
-    guide.showModal();
-    guide.scrollTop = 0;
-  };
-
   const toolbar = (
     <div className='cat-toolbar'>
       <div className='cat-head'>
@@ -198,17 +189,6 @@ export const Walkthrough = ({ onFail }: { onFail: () => void }) => {
           </button>
         </div>
       </div>
-      <button
-        type='button'
-        className='guide-open'
-        title='Interior guide'
-        aria-label='Interior guide'
-        aria-haspopup='dialog'
-        onClick={openGuide}
-      >
-        <Icon name='book' />
-        <span>Guide</span>
-      </button>
     </div>
   );
 
@@ -244,30 +224,27 @@ export const Walkthrough = ({ onFail }: { onFail: () => void }) => {
   );
 
   return (
-    <>
-      <main className={looking ? 'cathedral looking' : 'cathedral'}>
-        <canvas
-          ref={canvasRef}
-          tabIndex={0}
-          aria-label={`${CHURCH.name} walkthrough. Drag to look around. Move with WASD or the arrow keys.`}
-          onPointerDown={() => setPlanOpen(false)}
-        />
-        {!studio && <LoadingScreen />}
-        {studio && !looking && (
-          <>
-            {toolbar}
-            {footer}
-            {planOpen && <FloorPlan view={view} onVisit={visit} onClose={() => setPlanOpen(false)} />}
-          </>
-        )}
-        {looking && <p className='cat-look'>Esc to release the cursor</p>}
-        {studio && notice && (
-          <div role='status' className='cat-note'>
-            {notice}
-          </div>
-        )}
-      </main>
-      <Guide ref={guideRef} onClose={() => guideRef.current?.close()} />
-    </>
+    <main className={looking ? 'cathedral looking' : 'cathedral'}>
+      <canvas
+        ref={canvasRef}
+        tabIndex={0}
+        aria-label={`${CHURCH.name} walkthrough. Drag to look around. Move with WASD or the arrow keys.`}
+        onPointerDown={() => setPlanOpen(false)}
+      />
+      {!studio && <LoadingScreen />}
+      {studio && !looking && (
+        <>
+          {toolbar}
+          {footer}
+          {planOpen && <FloorPlan view={view} onVisit={visit} onClose={() => setPlanOpen(false)} />}
+        </>
+      )}
+      {looking && <p className='cat-look'>Esc to release the cursor</p>}
+      {studio && notice && (
+        <div role='status' className='cat-note'>
+          {notice}
+        </div>
+      )}
+    </main>
   );
 };
