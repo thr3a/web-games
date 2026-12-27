@@ -1,0 +1,68 @@
+.sistine-page {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+	background: #0b0a08;
+	color: #f3ead8;
+	font-family: "Hiragino Sans", Meiryo, sans-serif;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.sistine-canvas {
+	position: absolute;
+	inset: 0;
+	cursor: grab;
+	touch-action: none;
+}
+
+.sistine-canvas canvas {
+	display: block;
+}
+
+.sistine-loading {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-content: center;
+	justify-items: center;
+	gap: 14px;
+	padding: 24px;
+	background: #0b0a08;
+	font-size: 14px;
+	text-align: center;
+}
+
+.sistine-loading p {
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+.sistine-title {
+	margin: 0;
+	font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+	font-size: 26px;
+	font-weight: 600;
+}
+
+.sistine-guide {
+	display: grid;
+	grid-template-columns: auto auto;
+	gap: 6px 18px;
+	margin: 14px 0 0;
+	text-align: left;
+}
+
+.sistine-guide dt {
+	color: #c89b4b;
+}
+
+.sistine-guide dd {
+	margin: 0;
+}
+
+.sistine-progress {
+	width: min(300px, 70vw);
+	height: 4px;
+	accent-color: #c89b4b;
+}

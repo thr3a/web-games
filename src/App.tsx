@@ -11,6 +11,7 @@ const Palm = lazy(() => import('./pages/Palm'));
 const PalmDebug = lazy(() => import('./pages/PalmDebug'));
 const Shibuya = lazy(() => import('./pages/Shibuya'));
 const Sweetland = lazy(() => import('./pages/Sweetland'));
+const Sistine = lazy(() => import('./pages/Sistine'));
 
 const App = () => {
   return (
@@ -71,6 +72,14 @@ const App = () => {
           element={
             <Suspense fallback={<p role='status'>シミュレーターを読み込んでいます…</p>}>
               <Sweetland />
+            </Suspense>
+          }
+        />
+        <Route
+          path='/sistine'
+          element={
+            <Suspense fallback={<p role='status'>礼拝堂を読み込んでいます…</p>}>
+              <Sistine />
             </Suspense>
           }
         />
