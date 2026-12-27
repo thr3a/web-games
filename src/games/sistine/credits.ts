@@ -34,6 +34,108 @@ export const CREDITS: Credit[] = [
     license: 'パブリックドメイン'
   },
   {
+    key: 'ceilingNoah',
+    title: '天井画「ノアの泥酔」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:EmbriaguezNoe.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingSacrifice',
+    title: '天井画「ノアの燔祭」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:Michelangelo,_Sacrifice_of_Noah_00.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingFall',
+    title: '天井画「原罪と楽園追放」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:Expulsion_del_para%C3%ADso.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingEve',
+    title: '天井画「イヴの創造」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:The_Creation_of_Eve_(1).png',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingWaters',
+    title: '天井画「大地と水の分離」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:Separaci%C3%B3n.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingSun',
+    title: '天井画「太陽と月の創造」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:Creaci%C3%B3n_del_sol,_luna_y_planetas.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingLight',
+    title: '天井画「光と闇の分離」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:Michelangelo_Buonarroti_019.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingJeremiah',
+    title: '天井画「預言者エレミヤ」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:%D0%9F%D1%80%D0%BE%D1%80%D0%BE%D0%BA_%D0%98%D0%B5%D1%80%D0%B5%D0%BC%D0%B8%D1%8F,_%D0%9C%D0%B8%D0%BA%D0%B5%D0%BB%D0%B0%D0%BD%D0%B6%D0%B5%D0%BB%D0%BE_%D0%91%D1%83%D0%BE%D0%BD%D0%B0%D1%80%D0%BE%D1%82%D1%82%D0%B8.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingPersian',
+    title: '天井画「ペルシャの巫女」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:Michelangelo_Buonarroti_036.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingEzekiel',
+    title: '天井画「預言者エゼキエル」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:Ezekiel_by_Michelangelo,_restored_-_large.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingErythraean',
+    title: '天井画「エリュトライの巫女」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:Michelangelo_Buonarroti_033.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingJoel',
+    title: '天井画「預言者ヨエル」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:Michelangelo_Buonarroti_029.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingDaniel',
+    title: '天井画「預言者ダニエル」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:Michelangelo_Buonarroti_026.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingCumaean',
+    title: '天井画「クマエの巫女」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:CumaeanSibylByMichelangelo.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingIsaiah',
+    title: '天井画「預言者イザヤ」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:Michelangelo_Buonarroti_028.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingJonah',
+    title: '天井画「預言者ヨナ」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:Michelangelo_Buonarroti_030.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
+    key: 'ceilingZechariah',
+    title: '天井画「預言者ゼカリヤ」（ミケランジェロ）',
+    page: 'https://commons.wikimedia.org/wiki/File:Michelangelo_Buonarroti_031.jpg',
+    license: 'パブリックドメイン'
+  },
+  {
     key: 'judgment',
     title: '最後の審判（ミケランジェロ）',
     page: 'https://commons.wikimedia.org/wiki/File:Last_Judgement_(Michelangelo).jpg',

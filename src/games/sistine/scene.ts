@@ -356,7 +356,14 @@ export const createSistine = (parent: HTMLElement, events: SistineEvents): Sisti
     };
     const [light, closeUps] = await Promise.all([
       loadLight(abort.signal).then(count),
-      Promise.all(CLOSE_UPS.map(({ file }) => loadImage(file))),
+      Promise.all(
+        CLOSE_UPS.map(async ({ file }) => {
+          const texture = await loadImage(file);
+          // 引き寄せるまで使わないので、先に GPU へ送っておかないと、クリックした瞬間に止まる
+          if (!disposed) renderer.initTexture(texture);
+          return texture;
+        })
+      ),
       ...[...files].map(async (file) => {
         images.set(file, await loadImage(file));
       })

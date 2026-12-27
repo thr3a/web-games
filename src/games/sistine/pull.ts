@@ -1,6 +1,6 @@
 // 引き寄せ。クリックした絵が壁からはがれて手元に来て、そこで拡大できる。
 import * as THREE from 'three';
-import { addDetail, type DetailTextures } from './detail';
+import { addDetail, createCloseUpSlots, type DetailTextures } from './detail';
 import type { WalkInput } from './movement';
 import { isPainting, pixelsPerMeter } from './paintings';
 import { cutSheet, type PaintingHit, SHEET_GRID, type Sheet } from './sheet';
@@ -201,6 +201,7 @@ export const createPull = ({ scene, front, camera, meshes, materialOf, images, d
 
   // 捨てるとシェーダーを作り直すことになり、引き寄せるたびに一瞬止まるので、使い回す
   const paintingMaterials = new Map<string, THREE.MeshBasicMaterial>();
+  const closeUps = createCloseUpSlots(detail);
   const paintingMaterial = (name: string, map: THREE.Texture) => {
     const known = paintingMaterials.get(name);
     if (known) return known;
@@ -220,7 +221,7 @@ export const createPull = ({ scene, front, camera, meshes, materialOf, images, d
           '#include <opaque_fragment>\ngl_FragColor.rgb *= mix( 0.6, 1.0, vPulled );'
         );
     };
-    addDetail(material, name, detail);
+    addDetail(material, name, detail, name === 'ceiling' ? closeUps : null);
     paintingMaterials.set(name, material);
     return material;
   };
@@ -231,6 +232,7 @@ export const createPull = ({ scene, front, camera, meshes, materialOf, images, d
     if (!picked || !map) return;
     const { hit, distance } = picked;
     const sheet = cutSheet(hit);
+    if (hit.material === 'ceiling') closeUps.assign(sheet);
     const geometry = createGeometry(sheet, hit.point);
     const painting = new THREE.Mesh(geometry, paintingMaterial(hit.material, map));
     const scar = createScar(geometry);

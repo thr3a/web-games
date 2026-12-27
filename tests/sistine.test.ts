@@ -1,5 +1,7 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildChapel, chapelMeshes, SCREEN, STAIRS } from '../src/games/sistine/chapel';
+import { CLOSE_UP_SLOTS } from '../src/games/sistine/detail';
 import { HALF_LENGTH, HALF_WIDTH, SPRING_Y } from '../src/games/sistine/dims';
 import {
   applyPose,
@@ -10,6 +12,8 @@ import {
   WALK,
   type WalkInput
 } from '../src/games/sistine/movement';
+import { CLOSE_UPS, overlappingCloseUps } from '../src/games/sistine/paintings';
+import { cutSheet } from '../src/games/sistine/sheet';
 import { SURFACES } from '../src/games/sistine/surfaces';
 import { barrelHeight, CORNER_WEBS, SIDE_WEBS } from '../src/games/sistine/vault';
 
@@ -138,5 +142,57 @@ describe('形状', () => {
       }
     }
     for (const web of CORNER_WEBS) expect(web.height(HALF_WIDTH, HALF_LENGTH)).toBeGreaterThanOrEqual(SPRING_Y - 0.01);
+  });
+});
+
+describe('天井の高解像度画像', () => {
+  const ceiling = chapelMeshes(buildChapel()).find((item) => item.material === 'ceiling');
+  if (!ceiling) throw new Error('天井がありません');
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(ceiling.positions, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(ceiling.uvs, 2));
+  geometry.setIndex(new THREE.BufferAttribute(ceiling.indices, 1));
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  // 床から真上を見てクリックしたときに引き寄せる絵
+  const pullAt = (x: number, z: number) => {
+    const found = new THREE.Raycaster(new THREE.Vector3(x, 10, z), new THREE.Vector3(0, 1, 0)).intersectObject(mesh)[0];
+    if (!found?.face || !found.uv) return null;
+    const { point, uv } = found;
+    const sheet = cutSheet({ point, normal: found.face.normal, mesh, material: 'ceiling', uv });
+    return overlappingCloseUps(sheet.uv.filter((_, i) => sheet.solid[i >> 1] === 1));
+  };
+
+  it('どこを引き寄せても、重なる場面が枠に収まる', () => {
+    for (let z = -19; z <= 19; z += 1.5) {
+      for (let x = -5.5; x <= 5.5; x += 1.1) {
+        expect(pullAt(x, z)?.length ?? 0, `x=${x} z=${z}`).toBeLessThanOrEqual(CLOSE_UP_SLOTS);
+      }
+    }
+  }, 20_000);
+
+  it.each([
+    ['ceilingNoah', 0, 13.5],
+    ['ceilingDeluge', 0, 10],
+    ['ceilingSacrifice', 0, 6.6],
+    ['ceilingFall', 0, 3.5],
+    ['ceilingEve', 0, 0],
+    ['ceilingAdam', 0, -3.3],
+    ['ceilingWaters', 0, -6.4],
+    ['ceilingSun', 0, -9.7],
+    ['ceilingLight', 0, -13.1],
+    ['ceilingJeremiah', -4.3, -13.2],
+    ['ceilingPersian', -4.3, -6.4],
+    ['ceilingEzekiel', -4.3, 0.4],
+    ['ceilingErythraean', -4.3, 7.2],
+    ['ceilingJoel', -4.3, 14],
+    ['ceilingLibyan', 4.3, -13.2],
+    ['ceilingDaniel', 4.3, -6.4],
+    ['ceilingCumaean', 4.3, 0.4],
+    ['ceilingIsaiah', 4.3, 7.2],
+    ['ceilingDelphic', 4.3, 14],
+    ['ceilingJonah', 0.3, -17.5],
+    ['ceilingZechariah', 0.3, 17.5]
+  ])('%s を引き寄せると、その画像が使われる', (file, x, z) => {
+    expect(pullAt(x, z)?.at(0)?.file).toBe(file);
   });
 });
