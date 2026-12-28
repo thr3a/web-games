@@ -128,14 +128,15 @@ export const createCub = (parent: HTMLElement): CubController => {
   controls.dampingFactor = 0.07;
   controls.enablePan = false;
   controls.minDistance = 0.5;
-  controls.maxDistance = 6;
   controls.minPolarAngle = 0.05;
   controls.maxPolarAngle = Math.PI / 2 - 0.01;
 
   const toSpherical = ({ azimuth, elevation, distance }: View) =>
     new THREE.Spherical(distance, Math.PI / 2 - radians(elevation), radians(azimuth));
   // 縦長の窓では、横幅に収まるまで引く
-  const fitted = (distance: number) => distance * Math.max(1, 1.5 / camera.aspect);
+  // スマホの幅では車体を大きく見せたいので、左右が少しはみ出すところで止める
+  const fitScale = () => Math.max(1, (parent.clientWidth <= 700 ? 0.9 : 1.5) / camera.aspect);
+  const fitted = (distance: number) => distance * fitScale();
   const place = (target: THREE.Vector3, spherical: THREE.Spherical) => {
     controls.target.copy(target);
     camera.position.setFromSpherical(spherical).add(target);
@@ -190,12 +191,23 @@ export const createCub = (parent: HTMLElement): CubController => {
     if (move.time === 1) cancelMove();
   };
 
+  let scale = 1;
   const resize = () => {
     const { clientWidth, clientHeight } = parent;
     if (clientWidth === 0 || clientHeight === 0) return;
     camera.aspect = clientWidth / clientHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(clientWidth, clientHeight);
+    // 画面の回転で縦横比が変わっても、車体の見える範囲を保つ
+    const ratio = fitScale() / scale;
+    scale = fitScale();
+    camera.position.sub(controls.target).multiplyScalar(ratio).add(controls.target);
+    if (move) {
+      move.from.spherical.radius *= ratio;
+      move.to.spherical.radius *= ratio;
+    }
+    // 引いた分だけ上限も広げないと、縦長の画面では車体が左右で切れる
+    controls.maxDistance = fitted(6);
   };
   resize();
   const observer = new ResizeObserver(resize);
