@@ -16,13 +16,16 @@ export const paint = (width: number, height: number, draw: Draw, color = true) =
   return texture;
 };
 
-// 「MIMI LOP」に必要な 5 文字だけを、丸い線で描く。フォントには頼らない。
+// 「HELLO KITTY」に必要な 8 文字だけを、丸い線で描く。フォントには頼らない。
 const GLYPHS: Record<string, { width: number; path: string }> = {
-  M: { width: 0.86, path: 'M0 1L0.06 0L0.43 0.62L0.8 0L0.86 1' },
-  I: { width: 0, path: 'M0 0L0 1' },
+  H: { width: 0.56, path: 'M0 0L0 1M0.56 0L0.56 1M0 0.5L0.56 0.5' },
+  E: { width: 0.48, path: 'M0.48 0L0 0L0 1L0.48 1M0 0.5L0.4 0.5' },
   L: { width: 0.52, path: 'M0 0L0 1L0.52 1' },
   O: { width: 0.9, path: 'M0.45 0A0.45 0.5 0 1 1 0.449 0Z' },
-  P: { width: 0.56, path: 'M0 1L0 0L0.26 0A0.29 0.29 0 0 1 0.26 0.58L0 0.58' }
+  K: { width: 0.56, path: 'M0 0L0 1M0.54 0L0 0.62M0.2 0.48L0.56 1' },
+  I: { width: 0, path: 'M0 0L0 1' },
+  T: { width: 0.6, path: 'M0 0L0.6 0M0.3 0L0.3 1' },
+  Y: { width: 0.66, path: 'M0 0L0.33 0.5L0.66 0M0.33 0.5L0.33 1' }
 };
 const SPACE = 0.42;
 
@@ -34,7 +37,7 @@ export const drawName = (
   height: number,
   weight: number,
   color: string,
-  text = 'MIMI LOP'
+  text = 'HELLO KITTY'
 ) => {
   const gap = weight / height + 0.13;
   const letters = [...text];

@@ -27,7 +27,7 @@ const Cub = () => {
     const parent = canvasParent.current;
     if (!parent) return;
     const previousTitle = document.title;
-    document.title = 'MIMI LOP';
+    document.title = 'HELLO KITTY';
     // 形の計算で画面が固まる前に、読み込み中の表示を出しておく。
     // StrictMode の初回クリーンアップで取り消されるので、Canvas は二重に作られない。
     const wait = window.setTimeout(() => {

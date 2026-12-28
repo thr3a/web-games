@@ -74,7 +74,7 @@ export const bodySdf: Sdf = (x, y, z) => {
 // 空洞の内側は光が届かないので暗くする
 const bodyShade: Sdf = (x, y, z) => 1 - 0.93 * smoothstep(0.006, 0.001, Math.abs(wheelWell(x, y, z)));
 
-// フェンダーの丸みに沿って並べる「MIMI LOP」。右側と左側で別々に作り、鏡文字にしない。
+// フェンダーの丸みに沿って並べる「HELLO KITTY」。右側と左側で別々に作り、鏡文字にしない。
 const createFenderName = (materials: THREE.Material, side: 1 | -1) => {
   const [low, high] = [0.262, 0.352];
   // 右側では後ろから前へ、左側では前から後ろへ読む
@@ -129,7 +129,7 @@ export const createBody = (materials: Materials) => {
       polygonOffsetFactor: -2
     });
   const nameMaterial = decal(
-    paint(2048, 512, (context) => drawName(context, 1024, 262, 232, 86, '#fffdf8')),
+    paint(2048, 512, (context) => drawName(context, 1024, 262, 172, 62, '#fffdf8')),
     0.4
   );
   const badgeMaterial = decal(badgeArt(), 0.25);

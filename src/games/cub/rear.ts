@@ -153,7 +153,7 @@ const createTail = (materials: Materials) => {
     context.stroke();
     drawFlower(context, 512, 218, 128, '#d94a55', '#f3c14b');
     for (const x of [250, 774]) drawFlower(context, x, 218, 62, '#eeb1a6', '#f3c14b');
-    drawName(context, 512, 470, 124, 38, '#b3172a');
+    drawName(context, 512, 470, 84, 28, '#b3172a');
   });
   const board = new THREE.Group();
   board.add(part(new RoundedBoxGeometry(0.172, 0.108, 0.006, 4, 0.0028), materials.black));
