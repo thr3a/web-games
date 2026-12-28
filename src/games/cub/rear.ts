@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { drawFlower, drawName, paint } from './art';
+import { drawBow, paint } from './art';
 import { REAR_AXLE } from './dims';
 import type { Materials } from './materials';
 import { part, plate, rod, strapShape, tube, type Vec } from './shapes';
@@ -142,18 +142,11 @@ const createTail = (materials: Materials) => {
     group.add(amber);
   }
 
-  // ナンバーの代わりに、小花と名前の飾り板
+  // ナンバーの代わりに、黒地に白いリボンの飾り板
   const art = paint(1024, 640, (context) => {
-    context.fillStyle = '#fbf6ea';
+    context.fillStyle = '#191a20';
     context.fillRect(0, 0, 1024, 640);
-    context.strokeStyle = '#b3172a';
-    context.lineWidth = 16;
-    context.beginPath();
-    context.roundRect(30, 30, 964, 580, 54);
-    context.stroke();
-    drawFlower(context, 512, 218, 128, '#d94a55', '#f3c14b');
-    for (const x of [250, 774]) drawFlower(context, x, 218, 62, '#eeb1a6', '#f3c14b');
-    drawName(context, 512, 470, 84, 28, '#b3172a');
+    drawBow(context, 512, 320, 630, 0, '#fafaff', '#191a20');
   });
   const board = new THREE.Group();
   board.add(part(new RoundedBoxGeometry(0.172, 0.108, 0.006, 4, 0.0028), materials.black));

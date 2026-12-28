@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { drawName, paint } from './art';
-import { COVER_OUTLINE, COVER_Z, REAR_AXLE } from './dims';
-import type { Materials } from './materials';
+import { drawCub, drawHonda, drawKitty, drawName, drawSuper, paint } from './art';
+import { COVER_OUTLINE, COVER_Z, KITTY_SCALE, REAR_AXLE } from './dims';
+import { COLORS, type Materials } from './materials';
 import { meshSdf, surfacePatch } from './mesher';
-import { coverCurve, createCovers } from './rabbit';
+import { coverCurve, createCovers, KITTY } from './rabbit';
 import { extrude, polygonTable, type Sdf, smoothIntersect, smoothstep, smoothUnion, spline, superellipse } from './sdf';
 import { part, rod } from './shapes';
 
@@ -96,20 +96,26 @@ const createFenderName = (materials: THREE.Material, side: 1 | -1) => {
 };
 
 const badgeArt = () =>
-  paint(1024, 256, (context) => {
-    const metal = context.createLinearGradient(0, 20, 0, 236);
-    metal.addColorStop(0, '#fbfbfb');
-    metal.addColorStop(0.5, '#b9bdc1');
-    metal.addColorStop(1, '#eceef0');
+  paint(1024, 384, (context) => {
+    const metal = context.createLinearGradient(0, 0, 0, 192);
+    metal.addColorStop(0, '#fafafa');
+    metal.addColorStop(0.5, '#aaaeb2');
+    metal.addColorStop(1, '#edefef');
     context.fillStyle = metal;
     context.beginPath();
-    context.roundRect(12, 20, 1000, 216, 108);
+    context.roundRect(12, 10, 1000, 172, 86);
     context.fill();
-    context.fillStyle = '#b80012';
+    context.fillStyle = '#ad000c';
     context.beginPath();
-    context.roundRect(34, 42, 956, 172, 86);
+    context.roundRect(350, 22, 646, 148, 74);
     context.fill();
-    drawName(context, 512, 128, 84, 24, '#f6f3ea');
+    drawSuper(context, 42, 58, 290, '#141416');
+    drawCub(context, 440, 42, 480, metal);
+    context.fillStyle = '#333238';
+    context.beginPath();
+    context.roundRect(246, 244, 532, 108, 21);
+    context.fill();
+    drawHonda(context, 512, 298, 477, 'white');
   });
 
 export const createBody = (materials: Materials) => {
@@ -129,14 +135,30 @@ export const createBody = (materials: Materials) => {
       polygonOffsetFactor: -2
     });
   const nameMaterial = decal(
-    paint(2048, 512, (context) => drawName(context, 1024, 262, 172, 62, '#fffdf8')),
+    paint(2048, 512, (context) => drawName(context, 1024, 262, 1800, 178, '#fffdf8')),
     0.4
   );
   const badgeMaterial = decal(badgeArt(), 0.25);
 
   const [screwX, screwY] = [COVER_OUTLINE[0][0] + 0.03, COVER_OUTLINE[0][1] + 0.004];
   const covers = createCovers();
-  group.add(part(covers.right, materials.cream), part(covers.left, materials.cream));
+  const print = materials.cream.clone();
+  print.color.set(0xffffff);
+  print.map = paint(1536, 1536, (context, width, height) => {
+    context.fillStyle = COLORS.cream;
+    context.fillRect(0, 0, width, height);
+    drawKitty(
+      context,
+      width / 2,
+      height * 0.508,
+      (width * KITTY_SCALE) / KITTY.printWidth,
+      KITTY.tilt,
+      '#a37455',
+      COLORS.cream,
+      'print'
+    );
+  });
+  group.add(part(covers.right, materials.cream), part(covers.left, print));
   for (const side of [1, -1] as const) {
     group.add(createFenderName(nameMaterial, side));
     group.add(
@@ -159,7 +181,7 @@ export const createBody = (materials: Materials) => {
       part(
         surfacePatch(
           bodySdf,
-          (u, v) => [-0.235 + (u - 0.5) * 0.124 * side, 0.571 + (v - 0.5) * 0.031],
+          (u, v) => [-0.235 + (u - 0.5) * 0.124 * side, 0.571 + (v - 0.5) * 0.0465],
           side,
           [40, 10],
           0.0016

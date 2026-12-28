@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { drawRabbit, paint } from './art';
+import { drawBow, drawCub, drawHonda, drawName, drawSuper, paint } from './art';
 import { FRONT_AXLE } from './dims';
-import type { Materials } from './materials';
+import { COLORS, type Materials } from './materials';
 import { meshSdf } from './mesher';
 import {
   extrude,
@@ -125,7 +125,7 @@ const createWing = (side: 1 | -1) => {
     }
     rings.push([...outside, ...inside.reverse()]);
   }
-  return loft(rings);
+  return { geometry: loft(rings), stripe: createShieldTrim(rings, side) };
 };
 
 const INNER_OUTLINE: Point2[] = [
@@ -217,44 +217,76 @@ const createColumn = () => {
   return loft(rings);
 };
 
-// 花びら形の枠に入れた、うさぎのエンブレム
+// 銀の外枠、黒い格子と赤い銘板を重ね、右上にリボンを付ける。
 const createEmblem = (materials: Materials) => {
   const group = new THREE.Group();
-  const art = paint(768, 768, (context) => {
-    context.fillStyle = '#8f000d';
-    context.fillRect(0, 0, 768, 768);
-    const glow = context.createRadialGradient(384, 330, 40, 384, 384, 400);
-    glow.addColorStop(0, '#d2182a');
-    glow.addColorStop(1, '#96000e');
-    context.fillStyle = glow;
-    context.fillRect(0, 0, 768, 768);
-    drawRabbit(context, 384, 402, 252, {
-      fur: '#fbf1d9',
-      ear: '#f3dfb6',
-      line: '#5e3524',
-      blush: '#f0a58f',
-      petal: '#fffdf6',
-      heart: '#e8a92f'
-    });
+  const art = paint(1024, 1024, (context) => {
+    const silver = context.createLinearGradient(0, 0, 1024, 280);
+    silver.addColorStop(0, '#60656c');
+    silver.addColorStop(0.23, '#f8fcff');
+    silver.addColorStop(0.43, '#b4bdc8');
+    silver.addColorStop(0.77, '#fcffff');
+    silver.addColorStop(1, '#a5aeb9');
+    context.fillStyle = silver;
+    context.fillRect(0, 0, 1024, 1024);
+    context.fillStyle = '#101116';
+    context.fill(new Path2D('M112 315C112 125 912 125 912 315V606C912 910 112 910 112 606Z'));
+    context.fillStyle = silver;
+    for (const x of [183, 470, 762]) {
+      context.fillRect(x, 130, 79, 720);
+      context.fillStyle = '#79818c';
+      for (let i = 1; i <= 2; i++) context.fillRect(x + i * 26, 130, 4, 720);
+      context.fillStyle = silver;
+    }
+    context.fillRect(90, 470, 850, 84);
+    context.fill(new Path2D('M169 390C169 267 855 267 855 390V568C855 770 169 770 169 568Z'));
+    context.fillStyle = '#b30016';
+    context.fill(new Path2D('M224 429C224 340 800 340 800 429V558C800 699 224 699 224 558Z'));
+    context.shadowColor = '#510004';
+    context.shadowOffsetY = 4;
+    context.shadowBlur = 5;
+    drawSuper(context, 312, 383, 390, silver);
+    drawCub(context, 263, 481, 500, silver);
   });
-  const radius = 0.05;
-  const outline = Array.from({ length: 121 }, (_, i) => {
-    const angle = (i / 120) * Math.PI * 2;
-    const r = radius * (1 + 0.045 * Math.cos(angle * 8));
-    return new THREE.Vector3(Math.cos(angle) * r, Math.sin(angle) * r, 0);
+  const outline = new THREE.Shape();
+  outline.moveTo(-0.04, 0.018);
+  outline.bezierCurveTo(-0.04, 0.039, 0.04, 0.039, 0.04, 0.018);
+  outline.lineTo(0.04, -0.01);
+  outline.bezierCurveTo(0.04, -0.042, -0.04, -0.042, -0.04, -0.01);
+  outline.closePath();
+  const rim = new THREE.ExtrudeGeometry(outline, {
+    depth: 0.004,
+    bevelThickness: 0.001,
+    bevelSize: 0.001,
+    bevelSegments: 4,
+    curveSegments: 48
   });
-  const face = new THREE.ShapeGeometry(
-    new THREE.Shape(outline.slice(0, -1).map(({ x, y }) => new THREE.Vector2(x, y))),
-    1
-  );
+  group.add(part(rim, materials.chrome));
+  const face = new THREE.ShapeGeometry(outline, 48);
   const { uv } = face.attributes;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5 + uv.getX(i) / 0.109, 0.5 + uv.getY(i) / 0.109);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5 + uv.getX(i) / 0.08, 0.5 + uv.getY(i) / 0.08);
   const enamel = new THREE.MeshPhysicalMaterial({ map: art, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.03 });
-  const plaque = part(face, enamel);
-  plaque.position.z = 0.004;
-  group.add(plaque);
-  const ring = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outline.slice(0, -1), true), 160, 0.0042, 12, true);
-  group.add(part(ring, materials.chrome, [0, 0, 0.003]));
+  group.add(part(face, enamel, [0, 0, 0.0051]));
+  const logo = paint(1024, 128, (context) => drawHonda(context, 512, 64, 1000, '#eaedf2'));
+  const ribbon = paint(768, 768, (context) => {
+    const metal = context.createLinearGradient(60, 120, 690, 610);
+    metal.addColorStop(0, 'white');
+    metal.addColorStop(0.5, '#bac3cb');
+    metal.addColorStop(1, 'white');
+    drawBow(context, 384, 384, 540, 0.57, '#bc001b', metal, 0.077);
+  });
+  group.add(
+    part(
+      new THREE.PlaneGeometry(0.067, 0.0084),
+      new THREE.MeshStandardMaterial({ map: logo, transparent: true }),
+      [0, 0.046, 0.0008]
+    ),
+    part(
+      new THREE.PlaneGeometry(0.047, 0.047),
+      new THREE.MeshPhysicalMaterial({ map: ribbon, transparent: true, clearcoat: 1 }),
+      [0.026, 0.018, 0.0065]
+    )
+  );
   // 平面の法線 +Z を前方へ向け、柱の傾きに合わせる
   const height = 0.752;
   const slope = (shieldFront(height + 0.03) - shieldFront(height - 0.03)) / 0.06;
@@ -265,12 +297,34 @@ const createEmblem = (materials: Materials) => {
 };
 
 // 前から見た風よけの縁に入れる赤い線
-const createShieldTrim = (materials: Materials, side: 1 | -1) => {
-  const points = Array.from({ length: 34 }, (_, i): Vec => {
-    const height = 0.845 - (i / 33) * 0.26;
-    return [shieldFront(height) + 0.0022, height, side * (shieldInner(height) + 0.013)];
+const createShieldTrim = (rings: THREE.Vector3[][], side: 1 | -1) => {
+  const stripe = paint(128, 1536, (context, width, height) => {
+    context.fillStyle = COLORS.red;
+    context.fillRect(0, 0, width, height);
+    context.clearRect(103, 0, 10, height);
+    context.clearRect(124, 0, 4, height);
+    if (side === -1) return;
+    context.translate(52, 580);
+    context.rotate(Math.PI / 2);
+    context.scale(1, -1);
+    drawName(context, 0, 0, 490, 52, COLORS.cream);
   });
-  return part(tube(points, 0.0022, false, 120), materials.piping);
+  // 風よけの表面と同じ頂点を使い、縦書きの文字を曲面に沿わせる。
+  const rows = rings.filter(([point]) => point.y >= 0.586 && point.y <= 0.849);
+  const geometry = new THREE.PlaneGeometry(1, 1, 6, rows.length - 1);
+  const { position, uv } = geometry.attributes;
+  rows.forEach((ring, i) => {
+    for (let j = 0; j <= 6; j++) {
+      const point = ring[j];
+      position.setXYZ(i * 7 + j, point.x + 0.0004, point.y, point.z);
+      uv.setXY(i * 7 + j, Math.abs(point.z - ring[0].z) / 0.021, (point.y - 0.582) / 0.27);
+    }
+  });
+  geometry.computeVertexNormals();
+  return part(
+    geometry,
+    new THREE.MeshPhysicalMaterial({ map: stripe, side: THREE.DoubleSide, transparent: true, clearcoat: 0.5 })
+  );
 };
 
 export const createFront = (materials: Materials) => {
@@ -289,8 +343,8 @@ export const createFront = (materials: Materials) => {
   group.add(createEmblem(materials));
 
   for (const side of [1, -1] as const) {
-    group.add(part(createWing(side), materials.cream));
-    group.add(createShieldTrim(materials, side));
+    const wing = createWing(side);
+    group.add(part(wing.geometry, materials.cream), wing.stripe);
     // 銀のフォーク
     const z = side * 0.086;
     const legTop: Vec = [0.487, 0.52, z];

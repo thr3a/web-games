@@ -16,9 +16,9 @@ export const COVER_OUTLINE: [number, number][] = [
   [-0.367, 0.405]
 ];
 export const COVER_Z = 0.121;
-export const RABBIT_CENTER = { x: -0.252, y: 0.42 };
-// うさぎの設計単位 1 を何メートルにするか
-export const RABBIT_SCALE = 0.081;
+export const KITTY_CENTER = { x: -0.252, y: 0.42 };
+// キティの設計単位 1 を何メートルにするか
+export const KITTY_SCALE = 0.067;
 
 // ハンドルまわり
 export const NACELLE = { x: 0.285, y: 0.955 };

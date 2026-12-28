@@ -1,60 +1,68 @@
 import * as THREE from 'three';
-import { COVER_OUTLINE, COVER_Z, RABBIT_CENTER, RABBIT_SCALE } from './dims';
-import { clamp, ellipse, lerp, type Point2, polygonTable, segment, smoothstep, smoothUnion, tabulate } from './sdf';
+import { COVER_OUTLINE, COVER_Z, KITTY_CENTER, KITTY_SCALE } from './dims';
+import { clamp, ellipse, lerp, type Point2, polygon, polygonTable, segment, smoothstep, tabulate } from './sdf';
 
-// オリジナルキャラクター「MIMI LOP」。
-// 頬のふくらんだ顔、横に張ってから垂れる長い耳、額の毛束、閉じて笑った目、前歯、耳の付け根の小花。
-// 単位は顔の半幅をおよそ 0.65 とした設計単位で、y は上向き。レリーフと絵の両方がこの値を使う。
-export const RABBIT = {
-  faces: [
-    { y: -0.04, rx: 0.55, ry: 0.5 },
-    { y: -0.24, rx: 0.65, ry: 0.36 }
-  ],
-  ear: { start: [0.2, 0.36], bend: [0.98, 0.72], end: [0.86, -0.46], from: 0.12, to: 0.215 },
-  tuft: [
-    { x: -0.085, y: 0.45, angle: 0.5 },
-    { x: 0.0, y: 0.49, angle: 0 },
-    { x: 0.085, y: 0.45, angle: -0.5 }
-  ],
-  eye: { x: 0.27, y: -0.1, radius: 0.095 },
-  blush: { x: 0.44, y: -0.3, rx: 0.1, ry: 0.065 },
-  nose: { y: -0.21, rx: 0.06, ry: 0.042 },
-  mouth: { y: -0.29, radius: 0.09 },
-  tooth: { y: -0.352, width: 0.058, height: 0.1 },
-  flower: { x: -0.4, y: 0.42, petal: 0.095, ring: 0.115, heart: 0.07 }
-};
-
-export const flowerPetals = Array.from({ length: 5 }, (_, i) => {
-  const angle = Math.PI / 2 + (i * Math.PI * 2) / 5;
-  return [Math.cos(angle), Math.sin(angle)];
-});
-
-const EAR_STEPS = 24;
-const earLine = Array.from({ length: EAR_STEPS + 1 }, (_, i): Point2 => {
-  const { start, bend, end } = RABBIT.ear;
-  const t = i / EAR_STEPS;
-  const at = (axis: number) => (1 - t) ** 2 * start[axis] + 2 * t * (1 - t) * bend[axis] + t * t * end[axis];
-  return [at(0), at(1)];
-});
-
-const earDistance = (x: number, y: number) => {
-  let nearest = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < EAR_STEPS; i++) {
-    const { distance, t } = segment(Math.abs(x), y, earLine[i], earLine[i + 1]);
-    nearest = Math.min(nearest, distance - lerp(RABBIT.ear.from, RABBIT.ear.to, (i + t) / EAR_STEPS));
+// 顔の半幅を 1 とし、印刷と浮き彫りで同じ輪郭を使う。絵の座標は下が正。
+type Pen = THREE.Path | CanvasRenderingContext2D;
+export const KITTY = {
+  tilt: 0.28,
+  printWidth: 0.28,
+  face: (pen: Pen) => {
+    pen.moveTo(0, -0.69);
+    pen.bezierCurveTo(0.28, -0.69, 0.25, -0.69, 0.49, -0.79);
+    pen.bezierCurveTo(0.76, -0.91, 0.96, -0.92, 0.89, -0.28);
+    pen.bezierCurveTo(0.98, -0.11, 1, 0, 1, 0.16);
+    pen.bezierCurveTo(1, 0.64, 0.65, 0.81, 0, 0.81);
+    pen.bezierCurveTo(-0.65, 0.81, -1, 0.64, -1, 0.16);
+    pen.bezierCurveTo(-1, 0, -0.98, -0.11, -0.89, -0.28);
+    pen.bezierCurveTo(-0.96, -0.92, -0.76, -0.91, -0.49, -0.79);
+    pen.bezierCurveTo(-0.25, -0.69, -0.28, -0.69, 0, -0.69);
+  },
+  eye: { x: 0.5, y: 0.24, rx: 0.076, ry: 0.096 },
+  nose: { y: 0.39, rx: 0.097, ry: 0.069 },
+  whiskers: [
+    [
+      [0.83, 0.12],
+      [1.21, 0.09]
+    ],
+    [
+      [0.87, 0.31],
+      [1.18, 0.36]
+    ],
+    [
+      [0.78, 0.46],
+      [1.11, 0.62]
+    ]
+  ] satisfies [Point2, Point2][],
+  bow: {
+    x: 0.54,
+    y: -0.47,
+    angle: 0.35,
+    knot: 0.197,
+    fold: 0.25,
+    loop: (pen: Pen) => {
+      pen.moveTo(0.05, -0.17);
+      pen.bezierCurveTo(0.39, -0.54, 0.58, -0.3, 0.58, 0);
+      pen.bezierCurveTo(0.58, 0.3, 0.39, 0.54, 0.05, 0.17);
+      pen.lineTo(0.05, -0.17);
+    }
   }
-  return nearest;
 };
 
-const faceDistance = (x: number, y: number) => {
-  const [top, cheeks] = RABBIT.faces;
-  return smoothUnion(ellipse(x, y - top.y, top.rx, top.ry), ellipse(x, y - cheeks.y, cheeks.rx, cheeks.ry), 0.12);
+const contour = (trace: (pen: Pen) => void) => {
+  const path = new THREE.Path();
+  trace(path);
+  // 閉曲線の末尾は始点と同じなので、長さゼロの辺を作らないよう除く。
+  return polygon(
+    path
+      .getPoints(12)
+      .slice(0, -1)
+      .map(({ x, y }) => [x, y])
+  );
 };
 
-const flowerDistance = (x: number, y: number) => {
-  const { petal, ring } = RABBIT.flower;
-  return Math.min(...flowerPetals.map(([px, py]) => Math.hypot(x - px * ring, y - py * ring) - petal));
-};
+const loopDistance = contour(KITTY.bow.loop);
+const faceDistance = contour(KITTY.face);
 
 // 縁から radius の幅で丸く立ち上がる 0〜1 の高さ
 const dome = (distance: number, radius: number) => {
@@ -65,46 +73,36 @@ const dome = (distance: number, radius: number) => {
 const line = (distance: number, half: number) => 1 - smoothstep(half * 0.45, half * 1.25, distance);
 
 // 設計単位で表した、レリーフの高さ
-const reliefHeight = (x: number, y: number) => {
-  const face = faceDistance(x, y);
-  const ear = earDistance(x, y);
-  let height = dome(face, 0.2) * 0.075;
-  for (const { x: tx, y: ty, angle } of RABBIT.tuft) {
-    const [dx, dy] = [x - tx, y - ty];
-    const u = dx * Math.cos(angle) + dy * Math.sin(angle);
-    const v = -dx * Math.sin(angle) + dy * Math.cos(angle);
-    height = Math.max(height, dome(ellipse(u, v, 0.055, 0.13), 0.05) * 0.085);
-  }
-  // 耳は顔の上に重ね、境目に細い溝を入れて重なりを見せる
-  height -= line(Math.abs(ear), 0.03) * 0.02 * smoothstep(0.02, -0.04, face);
-  height = Math.max(height, dome(ear, 0.15) * 0.115 - smoothstep(-0.07, -0.17, ear) * 0.022);
-
-  const { eye, nose, mouth, tooth, blush, flower } = RABBIT;
+const reliefHeight = (u: number, v: number) => {
+  const { tilt, eye, nose, bow, whiskers } = KITTY;
+  const x = u * Math.cos(tilt) - v * Math.sin(tilt);
+  const y = -u * Math.sin(tilt) - v * Math.cos(tilt);
   const ax = Math.abs(x);
-  height += dome(ellipse(ax - blush.x, y - blush.y, blush.rx, blush.ry), 0.06) * 0.014;
-  const eyeArc = Math.abs(Math.hypot(ax - eye.x, y - eye.y) - eye.radius) + Math.max(0, eye.y - y) * 2;
-  height -= line(eyeArc, 0.03) * 0.042;
-  height += dome(ellipse(x, y - nose.y, nose.rx, nose.ry), 0.035) * 0.026;
-  const mouthArc = Math.abs(Math.hypot(ax - mouth.radius, y - mouth.y) - mouth.radius) + Math.max(0, y - mouth.y) * 2;
-  const toothGap = Math.max(
-    Math.abs(ax - tooth.width / 2 - 0.004) - tooth.width / 2,
-    Math.abs(y - tooth.y) - tooth.height / 2
-  );
-  // 前歯の部分では口の溝を止め、平らな四角を浮かせる
-  const teeth = smoothstep(0.008, -0.008, toothGap);
-  height += teeth * 0.022 - line(mouthArc, 0.026) * 0.036 * (1 - teeth);
+  const face = faceDistance(x, y);
+  const base = dome(face, 0.19) * 0.09 + dome(face, 0.75) * 0.036;
+  let height = base;
+  height -= dome(ellipse(ax - eye.x, y - eye.y, eye.rx, eye.ry), 0.044) * 0.039;
+  height -= dome(ellipse(x, y - nose.y, nose.rx, nose.ry), 0.045) * 0.027;
+  if (ax > 0.74 && face < 0) {
+    for (const [a, b] of whiskers) height -= line(segment(ax, y, a, b).distance, 0.019) * 0.022 * dome(face, 0.04);
+  }
 
-  const [fx, fy] = [x - flower.x, y - flower.y];
-  const petals = flowerDistance(fx, fy);
-  height -= line(Math.abs(petals), 0.022) * 0.018;
-  if (petals < 0) height = Math.max(height, 0.115 + dome(petals, 0.06) * 0.05);
-  const heart = Math.hypot(fx, fy) - flower.heart;
-  height -= line(Math.abs(heart), 0.018) * 0.03;
-  return height + dome(heart, 0.05) * 0.022;
+  const dx = x - bow.x;
+  const dy = y - bow.y;
+  const bx = Math.abs(dx * Math.cos(bow.angle) + dy * Math.sin(bow.angle));
+  const by = -dx * Math.sin(bow.angle) + dy * Math.cos(bow.angle);
+  const loop = loopDistance(bx, by);
+  const knot = Math.hypot(bx, by) - bow.knot;
+  const ribbon = Math.min(loop, knot);
+  if (ribbon >= 0) return height;
+  const fold = Math.hypot(bx - bow.fold, by) - 0.104;
+  const raised = 0.166 + dome(loop, 0.17) * 0.03 - dome(fold, 0.055) * 0.045;
+  const crest = Math.max(raised, 0.16 + dome(knot, 0.068) * 0.077);
+  return lerp(height, crest, dome(ribbon, 0.064));
 };
 
 // 絵のある範囲。この外側は平らなので計算しない。
-const RELIEF = { left: -1.12, right: 1.12, low: -0.74, high: 0.72 };
+const RELIEF = { left: -1.22, right: 1.28, low: -1, high: 1.18 };
 
 // 輪郭の角を丸めた閉曲線
 export const coverCurve = () =>
@@ -117,14 +115,13 @@ export const coverCurve = () =>
 const RINGS = 190;
 const SPOKES = 760;
 
-// うさぎの顔が浮き出たサイドカバー。左右とも同じ向きの絵になるよう、別々に計算する。
+// 右は浮き彫り、左は平らな面に顔を印刷する。
 export const createCovers = () => {
-  // 左右で同じ絵を使うので、高さの表は一度だけ作る
   const relief = tabulate(reliefHeight, [RELIEF.left, RELIEF.low], [RELIEF.right, RELIEF.high], 0.0065);
-  return { right: createCover(1, relief), left: createCover(-1, relief) };
+  return { right: createCover(1, relief), left: createCover(-1) };
 };
 
-const createCover = (side: 1 | -1, relief: (x: number, y: number) => number) => {
+const createCover = (side: 1 | -1, relief?: (x: number, y: number) => number) => {
   const outline = coverCurve().getSpacedPoints(SPOKES);
   const center = { x: -0.255, y: 0.42 };
   const positions: number[] = [];
@@ -140,10 +137,10 @@ const createCover = (side: 1 | -1, relief: (x: number, y: number) => number) => 
     const rim = Math.max(0, -edgeFlat(x, y));
     const edge = Math.sqrt(1 - (1 - clamp(rim / 0.007, 0, 1)) ** 2) * 0.007;
     const recess = smoothstep(0.009, 0.015, rim) * 0.0022;
-    const u = ((x - RABBIT_CENTER.x) * side) / RABBIT_SCALE;
-    const v = (y - RABBIT_CENTER.y) / RABBIT_SCALE;
+    const u = ((x - KITTY_CENTER.x) * side) / KITTY_SCALE;
+    const v = (y - KITTY_CENTER.y) / KITTY_SCALE;
     const drawn = u > RELIEF.left && u < RELIEF.right && v > RELIEF.low && v < RELIEF.high;
-    return COVER_Z + edge - recess + (drawn ? relief(u, v) * RABBIT_SCALE : 0);
+    return COVER_Z + edge - recess + (drawn && relief ? relief(u, v) * KITTY_SCALE : 0);
   };
   const step = 0.0003;
   for (let ring = 0; ring <= RINGS; ring++) {
@@ -175,6 +172,16 @@ const createCover = (side: 1 | -1, relief: (x: number, y: number) => number) => 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  if (side === -1) {
+    const uv = [];
+    for (let i = 0; i < positions.length; i += 3) {
+      uv.push(
+        0.5 - (positions[i] - KITTY_CENTER.x) / KITTY.printWidth,
+        0.5 + (positions[i + 1] - KITTY_CENTER.y) / KITTY.printWidth
+      );
+    }
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  }
   geometry.setIndex(index);
   return geometry;
 };

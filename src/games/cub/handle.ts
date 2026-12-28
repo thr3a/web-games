@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { drawFlower, drawName, drawRabbit, paint } from './art';
+import { drawBow, drawName, paint } from './art';
 import { HEADLIGHT, NACELLE } from './dims';
 import type { Materials } from './materials';
 import { meshSdf } from './mesher';
@@ -41,6 +41,12 @@ const meterArt = () =>
     context.fillStyle = '#fbf5e6';
     context.fillRect(0, 0, 1024, 1024);
     const [x, y] = [512, 560];
+    context.fillStyle = '#b98383';
+    context.beginPath();
+    context.ellipse(x, 80, 346, 76, 0, 0, 2 * Math.PI);
+    context.fill();
+    drawName(context, x, 123, 288, 30, '#fffaf5');
+    drawBow(context, 601, 201, 84, 0.44, '#d4b7af', '#fffbf5', 0.07);
     context.strokeStyle = '#b3172a';
     context.fillStyle = '#b3172a';
     context.lineCap = 'round';
@@ -57,16 +63,6 @@ const meterArt = () =>
       context.stroke();
       if (major) context.fillText(String(speed), x + Math.cos(angle) * 382, y + Math.sin(angle) * 372);
     }
-    drawRabbit(context, x, 452, 118, {
-      fur: '#fffdf6',
-      ear: '#f2dfb8',
-      line: '#7a4a34',
-      blush: '#f1b09c',
-      petal: '#d94a55',
-      heart: '#f3c14b'
-    });
-    drawName(context, x, 748, 42, 13, '#b3172a');
-    drawFlower(context, x, 840, 30, '#d94a55', '#f3c14b');
     // 針は 0 を指す
     const rest = Math.PI * 1.06;
     context.strokeStyle = '#ef5a1a';

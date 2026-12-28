@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createBody } from './body';
-import { COVER_Z, HEADLIGHT, RABBIT_CENTER } from './dims';
+import { COVER_Z, HEADLIGHT, KITTY_CENTER } from './dims';
 import { createEngine, createStand } from './engine';
 import { createFront } from './front';
 import { createHandle } from './handle';
@@ -21,7 +21,7 @@ export const VIEWS = {
   right: { target: CENTER, azimuth: 0, elevation: 4, distance: 3.7 },
   left: { target: CENTER, azimuth: 180, elevation: 4, distance: 3.7 },
   back: { target: CENTER, azimuth: 270, elevation: 9, distance: 3.6 },
-  rabbit: { target: [RABBIT_CENTER.x, RABBIT_CENTER.y, COVER_Z], azimuth: 12, elevation: 9, distance: 0.62 },
+  kitty: { target: [KITTY_CENTER.x, KITTY_CENTER.y, COVER_Z], azimuth: 12, elevation: 9, distance: 0.62 },
   emblem: { target: [0.36, 0.79, 0], azimuth: 78, elevation: 8, distance: 0.85 },
   meter: { target: [0.235, 1.01, 0], azimuth: 270, elevation: 52, distance: 0.72 }
 } satisfies Record<string, View>;

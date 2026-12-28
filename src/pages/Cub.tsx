@@ -10,7 +10,7 @@ const VIEW_BUTTONS: [ViewName, string][] = [
   ['right', '右'],
   ['left', '左'],
   ['back', '後ろ'],
-  ['rabbit', 'うさぎ'],
+  ['kitty', 'キティ'],
   ['emblem', 'エンブレム'],
   ['meter', 'メーター']
 ];

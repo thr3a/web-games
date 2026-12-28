@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createRandom, drawFlower, drawRabbit, paint } from './art';
+import { createRandom, drawKitty, paint } from './art';
 import { COLORS, type Materials } from './materials';
 import { lerp, smoothstep, spline } from './sdf';
 import { part, tube, type Vec } from './shapes';
@@ -94,22 +94,45 @@ const seatArt = () =>
     context.clip();
     context.fillStyle = COLORS.pattern;
     context.fillRect(0, 0, width, height);
-    // うさぎと小花を交互に散らす
+    // 前向きと後ろ向きのキティを、少しずつ角度を変えて散らす。
     const random = createRandom(31);
-    const ink = '#8f5a38';
-    const pitch = 236;
-    for (let row = 0; row * pitch * 0.8 < height + pitch; row++) {
-      for (let column = 0; column * pitch < width * 0.6; column++) {
+    const ink = '#8e5336';
+    const pitch = 100;
+    for (let row = 0; row * pitch < height + pitch; row++) {
+      for (let column = 0; column * pitch < width * 0.5; column++) {
         const x = (column + (row % 2) / 2) * pitch;
-        const y = row * pitch * 0.8;
-        // どちらの側面でも、上が稜線の方を向くようにする
-        const turn = (y > height / 2 ? 0 : Math.PI) + (random() - 0.5) * 0.7;
-        if ((column + row) % 2 === 0) {
-          const [fur, ear] = ['#d8b678', '#b98a55'];
-          drawRabbit(context, x, y, 92, { fur, ear, line: ink, blush: '#c08a5a', petal: '#ecd9a8', heart: ink }, turn);
-        } else {
-          drawFlower(context, x, y, 42, '#a9764a', COLORS.pattern);
+        const y = row * pitch;
+        const back = (column + row * 3) % 7 === 0;
+        context.save();
+        context.translate(x, y);
+        context.rotate(random() * Math.PI * 2);
+        context.scale(32, 32);
+        context.fillStyle = ink;
+        context.strokeStyle = ink;
+        context.lineWidth = 0.045;
+        context.beginPath();
+        context.roundRect(-0.56, 0, 1.12, 1.13, 0.36);
+        context.fill();
+        context.stroke();
+        context.fillStyle = COLORS.pattern;
+        for (const side of [-1, 1]) {
+          for (const [cx, cy, rx, ry] of [
+            [0.56, 0.49, 0.19, 0.32],
+            [0.31, 1.01, 0.27, 0.24]
+          ]) {
+            context.beginPath();
+            context.ellipse(side * cx, cy, rx, ry, side * 0.18, 0, Math.PI * 2);
+            context.fill();
+            context.stroke();
+          }
+          if (!back) {
+            context.beginPath();
+            context.arc(side * 0.29, 0.58, 0.059, 0, 2 * Math.PI);
+            context.fill();
+          }
         }
+        drawKitty(context, 0, -0.44, 1, 0, ink, COLORS.pattern, back ? 'back' : 'front');
+        context.restore();
       }
     }
     context.restore();
