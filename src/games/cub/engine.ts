@@ -129,7 +129,11 @@ const createPedals = (materials: Materials) => {
   return group;
 };
 
-const createStand = (materials: Materials) => {
+// センタースタンドの軸と、後ろへ跳ね上げる角度。右の足がマフラーに当たる手前で止める。
+const STAND_PIVOT = { x: -0.19, y: 0.2 };
+const STAND_FOLD = THREE.MathUtils.degToRad(40);
+
+export const createStand = (materials: Materials) => {
   const group = new THREE.Group();
   group.add(part(rod([-0.19, 0.2, -0.095], [-0.19, 0.2, 0.095], 0.011), materials.black));
   for (const side of [1, -1]) {
@@ -151,11 +155,22 @@ const createStand = (materials: Materials) => {
     );
   }
   group.add(part(rod([-0.201, 0.095, -0.094], [-0.201, 0.095, 0.094], 0.0085), materials.black));
-  return group;
+  // 軸を中心に回せるよう、軸の位置を原点にした入れ物に入れる
+  group.position.set(-STAND_PIVOT.x, -STAND_PIVOT.y, 0);
+  const pivot = new THREE.Group();
+  pivot.position.set(STAND_PIVOT.x, STAND_PIVOT.y, 0);
+  pivot.add(group);
+  return {
+    object: pivot,
+    // 0 で立てた状態、1 でしまった状態
+    fold: (amount: number) => {
+      pivot.rotation.z = -STAND_FOLD * amount;
+    }
+  };
 };
 
 export const createEngine = (materials: Materials) => {
   const group = new THREE.Group();
-  group.add(createBlock(materials), createPedals(materials), createStand(materials));
+  group.add(createBlock(materials), createPedals(materials));
   return group;
 };

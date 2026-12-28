@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { paint } from './art';
 
 export const BACKDROP = '#d9dadc';
 
@@ -73,14 +74,16 @@ const createKey = () => {
   return key;
 };
 
+type Blob = { x: number; y: number; rx: number; ry: number; alpha: number };
+
 // 接地部分のにじんだ影。タイヤの下が濃く、車体の下が薄い。
-const createContactShadow = () => {
+const createContactShadow = (blobs: Blob[]) => {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 512;
   const context = canvas.getContext('2d');
   if (!context) throw new Error('2D 描画を使えません');
-  const blob = (x: number, y: number, rx: number, ry: number, alpha: number) => {
+  for (const { x, y, rx, ry, alpha } of blobs) {
     context.save();
     context.translate(512 + x * 400, 256 + y * 400);
     context.scale(rx * 400, ry * 400);
@@ -92,10 +95,7 @@ const createContactShadow = () => {
     context.fillStyle = shade;
     context.fillRect(-1, -1, 2, 2);
     context.restore();
-  };
-  blob(0, 0, 1.15, 0.36, 0.42);
-  for (const x of [-0.605, 0.605]) blob(x, 0, 0.2, 0.07, 0.75);
-  for (const z of [-0.132, 0.132]) blob(-0.216, z, 0.05, 0.035, 0.5);
+  }
   const map = new THREE.CanvasTexture(canvas);
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(2.56, 1.28),
@@ -106,15 +106,100 @@ const createContactShadow = () => {
   return mesh;
 };
 
+const BIKE_BLOBS: Blob[] = [
+  { x: 0, y: 0, rx: 1.15, ry: 0.36, alpha: 0.42 },
+  ...[-0.605, 0.605].map((x) => ({ x, y: 0, rx: 0.2, ry: 0.07, alpha: 0.75 }))
+];
+const STAND_BLOBS: Blob[] = [-0.132, 0.132].map((y) => ({ x: -0.216, y, rx: 0.05, ry: 0.035, alpha: 0.5 }));
+
+// 破線 1 本とすき間を合わせた長さ
+const DASH_PERIOD = 2;
+const ROAD_LENGTH = 12;
+
+// 車体の左右を後ろへ流れる、道路の白い破線
+const createRoad = () => {
+  const dash = paint(
+    512,
+    64,
+    (context, width, height) => {
+      context.fillStyle = '#000000';
+      context.fillRect(0, 0, width, height);
+      // 進む向きの端は、流れたときのぶれに見えるようぼかす
+      const shade = context.createLinearGradient(0, 0, width, 0);
+      shade.addColorStop(0.2, '#000000');
+      shade.addColorStop(0.26, '#ffffff');
+      shade.addColorStop(0.74, '#ffffff');
+      shade.addColorStop(0.8, '#000000');
+      context.fillStyle = shade;
+      context.fillRect(0, 8, width, height - 16);
+    },
+    false
+  );
+  dash.wrapS = THREE.RepeatWrapping;
+  dash.repeat.x = ROAD_LENGTH / DASH_PERIOD;
+  const geometry = new THREE.PlaneGeometry(ROAD_LENGTH, 0.12, 48, 1);
+  // 遠くの端は床に溶け込ませる
+  const { position } = geometry.attributes;
+  const colors: number[] = [];
+  for (let i = 0; i < position.count; i++) {
+    colors.push(1, 1, 1, 1 - THREE.MathUtils.smoothstep(Math.abs(position.getX(i)), 2, ROAD_LENGTH / 2));
+  }
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+  const material = new THREE.MeshBasicMaterial({
+    color: '#ffffff',
+    alphaMap: dash,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    toneMapped: false
+  });
+  const group = new THREE.Group();
+  for (const side of [1, -1]) {
+    const line = new THREE.Mesh(geometry, material);
+    line.rotation.x = -Math.PI / 2;
+    line.position.set(0, 0.0003, side * 0.5);
+    // 床の影より先に描き、影が線の上に乗るようにする
+    line.renderOrder = -2;
+    group.add(line);
+  }
+  group.visible = false;
+  return {
+    object: group,
+    show: (opacity: number) => {
+      material.opacity = opacity;
+      group.visible = opacity > 0;
+    },
+    flow: (distance: number) => {
+      dash.offset.x = (dash.offset.x + distance / DASH_PERIOD) % 1;
+    }
+  };
+};
+
 export const createStage = () => {
   const group = new THREE.Group();
   const key = createKey();
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.ShadowMaterial({ opacity: 0.11 }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
+  floor.renderOrder = -1;
   // 左側が沈まないよう、影を作らない弱い光を反対から当てる
   const fill = new THREE.DirectionalLight('#fffaf4', 1.35);
   fill.position.set(1, 1.6, -3);
-  group.add(fill, key, key.target, floor, createContactShadow());
-  return group;
+  const road = createRoad();
+  const bikeShadow = createContactShadow(BIKE_BLOBS);
+  const standShadow = createContactShadow(STAND_BLOBS);
+  bikeShadow.renderOrder = -1;
+  standShadow.renderOrder = -1;
+  standShadow.position.y = 0.0008;
+  group.add(fill, key, key.target, floor, bikeShadow, standShadow, road.object);
+  return {
+    object: group,
+    road,
+    // スタンドの足元の影。1 で接地、0 で床から離れた状態。
+    groundStand: (amount: number) => {
+      standShadow.material.opacity = amount;
+      standShadow.visible = amount > 0;
+    }
+  };
 };

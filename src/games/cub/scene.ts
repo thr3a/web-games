@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createBody } from './body';
 import { COVER_Z, HEADLIGHT, RABBIT_CENTER } from './dims';
-import { createEngine } from './engine';
+import { createEngine, createStand } from './engine';
 import { createFront } from './front';
 import { createHandle } from './handle';
 import { createMaterials } from './materials';
 import { createRear } from './rear';
+import { type Ride, stepRide, viewRide } from './ride';
 import { createSeat } from './seat';
 import { BACKDROP, createStage, createStudioLight } from './studio';
 import { createWheels } from './wheels';
@@ -30,6 +31,7 @@ export type CubController = {
   moveTo: (view: ViewName) => void;
   setLight: (on: boolean) => void;
   setBlinker: (on: boolean) => void;
+  setRunning: (on: boolean) => void;
   destroy: () => void;
 };
 
@@ -81,6 +83,7 @@ export const createCub = (parent: HTMLElement): CubController => {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // 動くのはカメラだけなので、影は最初の 1 回だけ描く
+  // 例外として、スタンドとスポークが動く間は stepDrive で描き直す
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   parent.append(renderer.domElement);
@@ -101,15 +104,19 @@ export const createCub = (parent: HTMLElement): CubController => {
     glow('#ff9a2a', 0.2, 0.37, 0.9655, side * 0.142),
     glow('#ff9a2a', 0.2, -0.93, 0.577, side * 0.118)
   ]);
+  const stage = createStage();
+  const wheels = createWheels(materials);
+  const stand = createStand(materials);
   scene.add(
-    createStage(),
+    stage.object,
     createBody(materials),
     createFront(materials),
     createSeat(materials),
     createHandle(materials),
-    createWheels(materials),
+    wheels.object,
     createRear(materials),
     createEngine(materials),
+    stand.object,
     headGlow,
     tailGlow,
     ...blinkGlows
@@ -204,11 +211,34 @@ export const createCub = (parent: HTMLElement): CubController => {
     for (const sprite of blinkGlows) sprite.visible = on;
   };
 
+  const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let running = false;
+  let ride: Ride = { stand: 0, pace: 0 };
+  let lastBlur = 0;
+  const stepDrive = (delta: number) => {
+    if (!running && ride.stand === 0 && ride.pace === 0) return;
+    const calm = calmMotion.matches;
+    const { stand: lastStand } = ride;
+    ride = stepRide(ride, running, delta, calm);
+    const view = viewRide(ride, calm);
+    stand.fold(view.stand);
+    stage.groundStand(1 - view.stand);
+    wheels.turn(view.turn * delta);
+    wheels.blur(view.blur);
+    stage.road.show(view.road);
+    stage.road.flow(view.speed * delta);
+    // ぼけきった後は影の形が変わらないので、描き直さない
+    const spokesMove = view.turn > 0 && view.blur < 1;
+    if (spokesMove || ride.stand !== lastStand || view.blur !== lastBlur) renderer.shadowMap.needsUpdate = true;
+    lastBlur = view.blur;
+  };
+
   const timer = new THREE.Timer();
   renderer.setAnimationLoop((now) => {
     timer.update(now);
     const delta = Math.min(timer.getDelta(), 0.1);
     stepMove(delta);
+    stepDrive(delta);
     if (blinker) {
       blinkTime += delta;
       showBlinker(blinkTime % BLINK_TIME < BLINK_TIME / 2);
@@ -229,6 +259,9 @@ export const createCub = (parent: HTMLElement): CubController => {
       blinker = on;
       blinkTime = 0;
       showBlinker(on);
+    },
+    setRunning: (on) => {
+      running = on;
     },
     destroy: () => {
       renderer.setAnimationLoop(null);

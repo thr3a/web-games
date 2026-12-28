@@ -21,6 +21,7 @@ const Cub = () => {
   const [status, setStatus] = useState<Status>('loading');
   const [light, setLight] = useState(false);
   const [blinker, setBlinker] = useState(false);
+  const [running, setRunning] = useState(false);
 
   useEffect(() => {
     const parent = canvasParent.current;
@@ -55,6 +56,10 @@ const Cub = () => {
     controller.current?.setBlinker(!blinker);
     setBlinker(!blinker);
   };
+  const toggleRunning = () => {
+    controller.current?.setRunning(!running);
+    setRunning(!running);
+  };
 
   return (
     <main className='cub-page'>
@@ -86,6 +91,12 @@ const Cub = () => {
             </button>
             <button type='button' aria-pressed={blinker} onClick={toggleBlinker}>
               ウインカー
+            </button>
+          </fieldset>
+          <fieldset>
+            <legend>走行</legend>
+            <button type='button' aria-pressed={running} onClick={toggleRunning}>
+              走る
             </button>
           </fieldset>
         </div>
