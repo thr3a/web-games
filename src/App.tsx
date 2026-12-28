@@ -13,6 +13,7 @@ const Shibuya = lazy(() => import('./pages/Shibuya'));
 const Sweetland = lazy(() => import('./pages/Sweetland'));
 const Sistine = lazy(() => import('./pages/Sistine'));
 const Sagrada = lazy(() => import('./pages/Sagrada'));
+const Cub = lazy(() => import('./pages/Cub'));
 
 const App = () => {
   return (
@@ -94,6 +95,14 @@ const App = () => {
             }
           />
         )}
+        <Route
+          path='/cub'
+          element={
+            <Suspense fallback={<p role='status'>ビューアーを読み込んでいます…</p>}>
+              <Cub />
+            </Suspense>
+          }
+        />
         <Route path='*' element={<NotFound />} />
       </Routes>
     </BrowserRouter>

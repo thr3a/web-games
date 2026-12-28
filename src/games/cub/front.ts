@@ -1,0 +1,352 @@
+import * as THREE from 'three';
+import { drawRabbit, paint } from './art';
+import { FRONT_AXLE } from './dims';
+import type { Materials } from './materials';
+import { meshSdf } from './mesher';
+import {
+  extrude,
+  type Point2,
+  polygon,
+  polygonTable,
+  type Sdf,
+  smoothIntersect,
+  smoothstep,
+  smoothUnion,
+  spline,
+  superellipse
+} from './sdf';
+import { loft, part, rod, tube, type Vec } from './shapes';
+
+const radians = (degrees: number) => (degrees * Math.PI) / 180;
+
+// 操舵軸。上端から車軸へ向かう向き。
+const STEER = { x: 0.392, y: 0.745, dx: 0.416, dy: -0.909 };
+
+const frontWell: Sdf = (x, y, z) => Math.max(Math.hypot(x - FRONT_AXLE.x, y - FRONT_AXLE.y) - 0.3, Math.abs(z) - 0.054);
+
+const fenderSdf: Sdf = (x, y, z) => {
+  const [dx, dy] = [x - FRONT_AXLE.x, y - FRONT_AXLE.y];
+  const radius = Math.hypot(dx, dy);
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  const turn = angle < -90 ? angle + 360 : angle;
+  // 前は細く反らせ、後ろは泥よけとして広げる
+  const ridge = 0.302 + 0.016 * smoothstep(80, 45, turn) + 0.03 * smoothstep(140, 200, turn);
+  const width = 0.076 - 0.014 * smoothstep(85, 42, turn);
+  let fender = superellipse(radius - ridge, z, 0.05 - 0.014 * smoothstep(85, 45, turn), width, 2.3);
+  const [front, rear] = [radians(45), radians(201)];
+  fender = smoothIntersect(fender, Math.sin(front) * dx - Math.cos(front) * dy, 0.06);
+  fender = smoothIntersect(fender, Math.cos(rear) * dy - Math.sin(rear) * dx, 0.03);
+
+  // フォークを包む左右の筒と、その間の覆い
+  const along = (x - STEER.x) * STEER.dx + (y - STEER.y) * STEER.dy;
+  const across = -(x - STEER.x) * STEER.dy + (y - STEER.y) * STEER.dx;
+  const spread = 0.098 + 0.012 * smoothstep(0.1, 0.24, along);
+  let shroud = superellipse(across + 0.004, z, 0.048 - 0.012 * smoothstep(0.1, 0.32, along), spread, 3);
+  shroud = smoothIntersect(shroud, along - 0.315, 0.02);
+  shroud = smoothIntersect(shroud, 0.105 - along, 0.035);
+  return smoothIntersect(smoothUnion(fender, shroud, 0.04), -frontWell(x, y, z), 0.007);
+};
+
+const fenderShade: Sdf = (x, y, z) => 1 - 0.93 * smoothstep(0.006, 0.001, Math.abs(frontWell(x, y, z)));
+
+// レッグシールドの前縁の x（引数は高さ）
+const shieldFront = spline([
+  [0.13, 0.15],
+  [0.22, 0.2],
+  [0.32, 0.268],
+  [0.45, 0.336],
+  [0.57, 0.38],
+  [0.66, 0.392],
+  [0.76, 0.366],
+  [0.87, 0.318]
+]);
+const shieldInner = spline([
+  [0.13, 0.104],
+  [0.3, 0.096],
+  [0.48, 0.086],
+  [0.6, 0.066],
+  [0.7, 0.06],
+  [0.87, 0.053]
+]);
+const shieldOuter = spline([
+  [0.13, 0.142],
+  [0.2, 0.163],
+  [0.32, 0.192],
+  [0.48, 0.208],
+  [0.64, 0.2],
+  [0.76, 0.18],
+  [0.87, 0.15]
+]);
+const shieldSweep = spline([
+  [0.13, 0.03],
+  [0.25, 0.072],
+  [0.42, 0.108],
+  [0.6, 0.118],
+  [0.76, 0.1],
+  [0.87, 0.07]
+]);
+
+const SHIELD = { bottom: 0.134, top: 0.862, thickness: 0.0075 };
+
+// 左右に張り出して後ろへ巻き込む、クリーム色の風よけ
+const createWing = (side: 1 | -1) => {
+  const rows = 110;
+  const steps = 40;
+  const pointAt = (row: number, u: number) => {
+    const height = SHIELD.bottom + (SHIELD.top - SHIELD.bottom) * row;
+    // 上下の角を丸く落とす
+    const upper = Math.sqrt(Math.max(0, 1 - Math.max(0, (row - 0.9) / 0.1) ** 2));
+    const lower = Math.sqrt(Math.max(0, 1 - Math.max(0, (0.06 - row) / 0.06) ** 2));
+    const reach = 0.06 + 0.94 * Math.min(upper, lower);
+    const turn = (u * Math.PI) / 2;
+    const [inner, outer] = [shieldInner(height), shieldOuter(height)];
+    const sweep = shieldSweep(height) * reach;
+    return new THREE.Vector3(
+      shieldFront(height) - sweep * (1 - Math.cos(turn)) * 0.8 - sweep * 0.2 * u,
+      height,
+      side * (inner + (outer - inner) * reach * Math.sin(turn * 0.94))
+    );
+  };
+  const rings: THREE.Vector3[][] = [];
+  for (let i = 0; i <= rows; i++) {
+    const row = i / rows;
+    const outside: THREE.Vector3[] = [];
+    const inside: THREE.Vector3[] = [];
+    for (let j = 0; j <= steps; j++) {
+      const u = j / steps;
+      const point = pointAt(row, u);
+      const next = pointAt(row, Math.min(1, u + 0.01)).sub(pointAt(row, Math.max(0, u - 0.01)));
+      // 縁に近いほど薄くして、角を丸く見せる
+      const rim = Math.min(u, 1 - u) * steps;
+      const half = (SHIELD.thickness / 2) * Math.sqrt(1 - (1 - Math.min(1, (rim + 0.25) / 2)) ** 2);
+      const normal = new THREE.Vector3(Math.abs(next.z), 0, side * Math.abs(next.x)).normalize().multiplyScalar(half);
+      outside.push(point.clone().add(normal));
+      inside.push(point.clone().sub(normal));
+    }
+    rings.push([...outside, ...inside.reverse()]);
+  }
+  return loft(rings);
+};
+
+const INNER_OUTLINE: Point2[] = [
+  [0.215, 0.835],
+  [0.31, 0.845],
+  [0.355, 0.76],
+  [0.375, 0.66],
+  [0.36, 0.57],
+  [0.315, 0.45],
+  [0.25, 0.32],
+  [0.165, 0.165],
+  [0.13, 0.148],
+  [0.085, 0.215],
+  [0.03, 0.315],
+  [-0.012, 0.372],
+  [-0.016, 0.44],
+  [-0.004, 0.505],
+  [0.06, 0.517],
+  [0.13, 0.555],
+  [0.18, 0.625],
+  [0.2, 0.72]
+];
+const smoothLoop = (points: Point2[], count: number): Point2[] =>
+  new THREE.CatmullRomCurve3(
+    points.map(([x, y]) => new THREE.Vector3(x, y, 0)),
+    true,
+    'centripetal'
+  )
+    .getSpacedPoints(count)
+    .slice(0, -1)
+    .map(({ x, y }) => [x, y]);
+
+const innerFlat = polygonTable(smoothLoop(INNER_OUTLINE, 220));
+const windowFlat = polygon([
+  [0.134, 0.416],
+  [0.156, 0.431],
+  [0.2, 0.428],
+  [0.19, 0.408],
+  [0.166, 0.4],
+  [0.142, 0.403]
+]);
+const innerWidth = spline([
+  [0.13, 0.1242],
+  [0.3, 0.126],
+  [0.42, 0.118],
+  [0.52, 0.1],
+  [0.64, 0.086],
+  [0.86, 0.074]
+]);
+
+const innerCavity: Sdf = (x, y, z) => {
+  const roof = 0.455 + 0.35 * Math.max(0, x - 0.22);
+  return Math.max(Math.abs(z) - innerWidth(y) + 0.016, y - Math.min(roof, 0.56));
+};
+
+// またぐ部分の内側カバー。ひざが当たる柱と、足元の側板がひと続きになっている。
+const innerSdf: Sdf = (x, y, z) => {
+  // 幅の狭い足元では丸めを小さくする。大きいままだと両側の丸みがぶつかって折り目が出る。
+  const round = 0.01 + 0.026 * smoothstep(0.32, 0.47, y);
+  const solid = extrude(innerFlat(x, y), Math.abs(z) - innerWidth(y), round);
+  const hollow = smoothIntersect(solid, -innerCavity(x, y, z), 0.006);
+  return smoothIntersect(hollow, -(windowFlat(x, y) - 0.012), 0.008);
+};
+const innerShade: Sdf = (x, y, z) => 1 - 0.93 * smoothstep(0.006, 0.001, Math.abs(innerCavity(x, y, z)));
+
+// 左右の風よけの間に入る赤い柱
+const createColumn = () => {
+  const rings: THREE.Vector3[][] = [];
+  const count = 40;
+  for (let i = 0; i <= count; i++) {
+    const t = i / count;
+    const height = 0.565 + t * 0.305;
+    const end = Math.sqrt(1 - Math.max(0, (t - 0.94) / 0.06) ** 2 * 0.6);
+    const ring: THREE.Vector3[] = [];
+    for (let j = 0; j < 64; j++) {
+      const angle = (j / 64) * Math.PI * 2;
+      const [c, s] = [Math.cos(angle), Math.sin(angle)];
+      const round = (value: number) => Math.sign(value) * Math.abs(value) ** (2 / 2.7);
+      ring.push(
+        new THREE.Vector3(
+          shieldFront(height) - 0.03 + round(c) * 0.046 * end,
+          height,
+          round(s) * (shieldInner(height) + 0.001) * end
+        )
+      );
+    }
+    rings.push(ring);
+  }
+  return loft(rings);
+};
+
+// 花びら形の枠に入れた、うさぎのエンブレム
+const createEmblem = (materials: Materials) => {
+  const group = new THREE.Group();
+  const art = paint(768, 768, (context) => {
+    context.fillStyle = '#8f000d';
+    context.fillRect(0, 0, 768, 768);
+    const glow = context.createRadialGradient(384, 330, 40, 384, 384, 400);
+    glow.addColorStop(0, '#d2182a');
+    glow.addColorStop(1, '#96000e');
+    context.fillStyle = glow;
+    context.fillRect(0, 0, 768, 768);
+    drawRabbit(context, 384, 402, 252, {
+      fur: '#fbf1d9',
+      ear: '#f3dfb6',
+      line: '#5e3524',
+      blush: '#f0a58f',
+      petal: '#fffdf6',
+      heart: '#e8a92f'
+    });
+  });
+  const radius = 0.05;
+  const outline = Array.from({ length: 121 }, (_, i) => {
+    const angle = (i / 120) * Math.PI * 2;
+    const r = radius * (1 + 0.045 * Math.cos(angle * 8));
+    return new THREE.Vector3(Math.cos(angle) * r, Math.sin(angle) * r, 0);
+  });
+  const face = new THREE.ShapeGeometry(
+    new THREE.Shape(outline.slice(0, -1).map(({ x, y }) => new THREE.Vector2(x, y))),
+    1
+  );
+  const { uv } = face.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5 + uv.getX(i) / 0.109, 0.5 + uv.getY(i) / 0.109);
+  const enamel = new THREE.MeshPhysicalMaterial({ map: art, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.03 });
+  const plaque = part(face, enamel);
+  plaque.position.z = 0.004;
+  group.add(plaque);
+  const ring = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outline.slice(0, -1), true), 160, 0.0042, 12, true);
+  group.add(part(ring, materials.chrome, [0, 0, 0.003]));
+  // 平面の法線 +Z を前方へ向け、柱の傾きに合わせる
+  const height = 0.752;
+  const slope = (shieldFront(height + 0.03) - shieldFront(height - 0.03)) / 0.06;
+  group.position.set(shieldFront(height) + 0.0165, height, 0);
+  group.rotation.order = 'ZYX';
+  group.rotation.set(0, Math.PI / 2, -Math.atan(slope));
+  return group;
+};
+
+// 前から見た風よけの縁に入れる赤い線
+const createShieldTrim = (materials: Materials, side: 1 | -1) => {
+  const points = Array.from({ length: 34 }, (_, i): Vec => {
+    const height = 0.845 - (i / 33) * 0.26;
+    return [shieldFront(height) + 0.0022, height, side * (shieldInner(height) + 0.013)];
+  });
+  return part(tube(points, 0.0022, false, 120), materials.piping);
+};
+
+export const createFront = (materials: Materials) => {
+  const group = new THREE.Group();
+  group.add(
+    part(meshSdf(fenderSdf, { min: [0.2, 0.1, -0.13], max: [0.9, 0.78, 0.13] }, 0.005, fenderShade), materials.paint)
+  );
+  // 側板の平らな面と格子の面が重なると表面が乱れるので、z の範囲は半目ずらしてある
+  group.add(
+    part(
+      meshSdf(innerSdf, { min: [-0.05, 0.12, -0.1425], max: [0.4, 0.87, 0.1425] }, 0.005, innerShade),
+      materials.creamShaded
+    )
+  );
+  group.add(part(createColumn(), materials.redMetal));
+  group.add(createEmblem(materials));
+
+  for (const side of [1, -1] as const) {
+    group.add(part(createWing(side), materials.cream));
+    group.add(createShieldTrim(materials, side));
+    // 銀のフォーク
+    const z = side * 0.086;
+    const legTop: Vec = [0.487, 0.52, z];
+    const legEnd: Vec = [0.598, 0.262, z];
+    group.add(
+      part(
+        rod(legTop, legEnd, [
+          [0, 0],
+          [0, 0.0165],
+          [0.42, 0.0165],
+          [0.44, 0.0195],
+          [0.97, 0.0195],
+          [1, 0.014],
+          [1, 0]
+        ]),
+        materials.silver
+      )
+    );
+    group.add(part(rod([0.605, 0.28, side * 0.06], [0.605, 0.28, side * 0.112], 0.0095, 6), materials.chrome));
+    // 固定ねじ
+    for (const [x, y] of [
+      [0.012, 0.4],
+      [0.135, 0.195]
+    ]) {
+      const base = innerWidth(y) - 0.001;
+      group.add(
+        part(
+          rod(
+            [x, y, side * base],
+            [x, y, side * (base + 0.004)],
+            [
+              [0, 0.0062],
+              [0.6, 0.0062],
+              [1, 0.0042],
+              [1, 0]
+            ]
+          ),
+          materials.chrome
+        )
+      );
+    }
+  }
+  // 前ブレーキの索
+  group.add(
+    part(
+      tube(
+        [
+          [0.36, 0.6, -0.07],
+          [0.41, 0.42, -0.082],
+          [0.47, 0.3, -0.078],
+          [0.56, 0.235, -0.062]
+        ],
+        0.0042
+      ),
+      materials.black
+    )
+  );
+  return group;
+};

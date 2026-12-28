@@ -1,0 +1,94 @@
+.cub-page {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+	background: #d9dadc;
+	color: #3a2a22;
+	font-family: "Hiragino Sans", Meiryo, sans-serif;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.cub-canvas {
+	position: absolute;
+	inset: 0;
+	cursor: grab;
+	touch-action: none;
+}
+
+.cub-canvas:active {
+	cursor: grabbing;
+}
+
+.cub-canvas canvas {
+	display: block;
+}
+
+.cub-message {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-content: center;
+	margin: 0;
+	padding: 24px;
+	font-size: 15px;
+}
+
+.cub-controls {
+	position: absolute;
+	right: 0;
+	bottom: 24px;
+	left: 0;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 12px;
+	pointer-events: none;
+}
+
+.cub-controls fieldset {
+	display: flex;
+	gap: 2px;
+	margin: 0;
+	padding: 4px;
+	border: 0;
+	border-radius: 10px;
+	background: #fffaf0;
+	box-shadow: 0 2px 10px rgb(60 40 30 / 16%);
+	pointer-events: auto;
+}
+
+.cub-controls legend {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+.cub-controls button {
+	padding: 9px 14px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-size: 14px;
+	line-height: 1.2;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.cub-controls button:hover {
+	background: #f3e4c6;
+}
+
+.cub-controls button:focus-visible {
+	outline: 2px solid #b80012;
+	outline-offset: 1px;
+}
+
+.cub-controls button[aria-pressed="true"] {
+	background: #b80012;
+	color: #fffaf0;
+}
