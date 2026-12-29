@@ -37,6 +37,8 @@ export type MeshBatch = {
   beam: (from: Vector3, to: Vector3, front: Vector3, width: number, depth: number, color: Rgb, finish: Finish) => void;
   /** 点をたどる、太さの変わる丸い棒 */
   tube: (points: readonly Vector3[], radii: readonly number[], sides: number, color: Rgb, finish: Finish) => void;
+  /** 表だけが見える四角い面。corners は、表から見て反時計回り */
+  quad: (corners: readonly [Vector3, Vector3, Vector3, Vector3], color: Rgb, finish: Finish) => void;
   /** 縦の軸で回した形。profile は [半径, 高さ] の並び */
   lathe: (
     at: Spot3,
@@ -185,6 +187,17 @@ export const createMeshBatch = (zoneAt: (x: number, z: number) => number = () =>
           buffers.indices.push(a, b, a + sides, b, b + sides, a + sides);
         }
       }
+    },
+    quad: (corners, color, finish) => {
+      const [a, b, , d] = corners;
+      const buffers = open('surface', (a.x + d.x) / 2, (a.z + d.z) / 2);
+      const normal = b.clone().sub(a).cross(d.clone().sub(a)).normalize();
+      const start = buffers.positions.length / 3;
+      for (const { x, y, z } of corners) {
+        const extra = [finish.pattern, finish.gloss, finish.metal, 0] as const;
+        vertex(buffers, x, y, z, normal.x, normal.y, normal.z, color, extra);
+      }
+      buffers.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
     },
     lathe: ([x, y, z], profile, sides, color, finish) => {
       const buffers = open('surface', x, z);

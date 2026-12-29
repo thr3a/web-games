@@ -3,9 +3,10 @@ import { addAvenue, isStation } from './avenue';
 import { type Rgb, rgb } from './boxes';
 import { block } from './grid';
 import { addMarket } from './market';
-import { BARK, BLUE, ICE, LEAF, METAL, PALE_PINK, PARTY, PINK, WARM } from './palette';
+import { BARK, LEAF, METAL, PALE_PINK, PARTY, PINK, WARM } from './palette';
 import { type Facing, PLAN } from './plan';
 import { addSquare } from './square';
+import { addTunnel } from './tunnel';
 import { bulb, groundAt, type World, wash } from './world';
 
 /** 2点の間にたるませた電球の列 */
@@ -95,45 +96,6 @@ export const wrappedTree = (
 /** 川の両岸に並ぶ、光の桜 */
 const addBlossoms = (world: World) => {
   for (const [x, z] of PLAN.blossoms) wrappedTree(world, x, z, 8.5, PINK, PALE_PINK, 0.1);
-};
-
-/** 青い電球のアーチをすき間なく並べたトンネル */
-const addTunnel = (world: World) => {
-  const { tunnel } = PLAN;
-  const { random, solid, grid } = world;
-  const { radius } = tunnel;
-  const wall = 2.4;
-  const place = (x: number, along: number, inset: number): [number, number] => {
-    // 下は垂直の壁、上は半円
-    const arc = Math.PI * radius;
-    const base = groundAt(world, x, tunnel.z);
-    if (along < wall) return [base + along, tunnel.z - radius + inset];
-    if (along > wall + arc) return [base + wall * 2 + arc - along, tunnel.z + radius - inset];
-    const angle = Math.PI - (along - wall) / radius;
-    return [base + wall + Math.sin(angle) * (radius - inset), tunnel.z + Math.cos(angle) * (radius - inset)];
-  };
-  const total = wall * 2 + Math.PI * radius;
-
-  for (let x = tunnel.x0; x <= tunnel.x1; x += 0.36) {
-    for (let along = 0.2; along < total; along += 0.36) {
-      if (random.chance(0.12)) continue;
-      const [y, z] = place(x, along + random.range(-0.12, 0.12), 0);
-      const icy = random.chance(0.16);
-      bulb(world, x + random.range(-0.15, 0.15), y, z, 0.1, icy ? ICE : BLUE, icy ? 1.5 : 2, 0.022);
-    }
-  }
-  for (let x = tunnel.x0; x <= tunnel.x1; x += 5) {
-    for (let along = 0; along < total; along += 0.2) {
-      const [y, z] = place(x, along, 0.12);
-      bulb(world, x, y, z, 0.12, ICE, 1.7, 0.006);
-    }
-    const base = groundAt(world, x, tunnel.z);
-    for (const side of [-1, 1]) {
-      const z = tunnel.z + side * (radius + 0.12);
-      solid.add(x, base + 0.7, z, 0.2, 1.4, 0.2, METAL);
-      block(grid, x, z - 0.5, x + 1, z + 0.5);
-    }
-  }
 };
 
 /** 針金の箱に電球を付けた、光るギフトボックス */
