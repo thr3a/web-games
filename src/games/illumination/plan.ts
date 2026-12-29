@@ -191,7 +191,6 @@ export const PLAN = {
   },
   river: { x0: -110, x1: 64, z0: -94, z1: -82, crossings: [-55, 47] },
   waterfall: { x: 68, z: -88, width: 27, height: 60 },
-  whale: { radius: 36, y: 28 },
   /** 広場から西へ、門を順にくぐって大聖堂へ向かう */
   cathedral: { x: -104, z: -38, gateXs: range(-89, -38, 8.5) },
   wisteria: {

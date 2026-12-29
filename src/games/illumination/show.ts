@@ -2,7 +2,7 @@ import { Vector3, Vector4 } from 'three';
 import { PLAN } from './plan';
 
 /** ショーでの電球の役割。0 はショーに加わらない */
-export const ACT = { none: 0, floor: 1, tree: 2, whale: 3, square: 4 } as const;
+export const ACT = { none: 0, floor: 1, tree: 2, square: 3 } as const;
 export type Act = (typeof ACT)[keyof typeof ACT];
 
 /** 最初の開演までの秒数と、開演から次の開演までの秒数 */
@@ -110,15 +110,6 @@ export const performChunk = /* glsl */ `
       float turn = angle / 6.28318;
       vec3 spiral = rainbow(turn + spot.y * 0.03 - show * 0.16) * level * (0.5 + 1.0 * pow(0.5 + 0.5 * sin(6.28318 * (turn * 2.0 + spot.y * 0.06 - show * 0.3)), 2.0));
       lit = mix(lit, spiral + color * sparkle, finale);
-    } else if (act < 3.5) {
-      // クジラは、頭から尾、そして航跡へと色が流れる
-      float along = fract((angle + ${(Math.PI / 2 + 0.75).toFixed(4)}) / 6.28318);
-      float front = (show - 28.0) * 0.1;
-      float on = 1.0 - smoothstep(front - 0.05, front, along);
-      vec3 flow = mix(vec3(0.1, 0.5, 1.0), vec3(0.75, 0.16, 1.0), 0.5 + 0.5 * sin(along * 26.0 - show * 1.3));
-      lit += flow * level * on * 1.2 + vec3(0.8, 0.9, 1.0) * level * bell(along - front, 0.012) * 1.6;
-      vec3 party = rainbow(along * 2.2 - show * 0.2) * level * 1.3;
-      lit = mix(lit, party, finale);
     } else {
       // 回廊や軒の明かりは最後まで控え、締めくくりで一斉に灯る
       lit = mix(color * 0.1 + color * sparkle * 0.5 * step(28.0, show), color * (0.8 + 0.8 * sparkle), finale);

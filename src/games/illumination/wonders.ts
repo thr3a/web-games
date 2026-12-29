@@ -8,7 +8,6 @@ import { GOLD, WARM } from './palette';
 import { PLAN } from './plan';
 import { addRiverside } from './river';
 import { dim, mix } from './shapes';
-import { addWhale } from './whale';
 import { addWisteria } from './wisteria';
 import type { World } from './world';
 
@@ -49,7 +48,6 @@ const addLanterns = (world: World) => {
 
 /** 現実にはない規模や形のイルミネーション */
 export const addWonders = (world: World) => {
-  addWhale(world);
   addRiverside(world);
   addCathedral(world);
   addWisteria(world);
