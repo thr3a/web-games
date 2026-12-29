@@ -1,8 +1,8 @@
 import { Color, type Matrix4, ShaderMaterial, type Texture, Vector3, Vector4 } from 'three';
+import { flowChunk } from './flows';
 import type { Grid } from './grid';
 import { FOG_COLOR, FOG_DENSITY, fogChunk } from './materials';
 import { hushChunk, type Show } from './show';
-import { swirlChunk } from './swirl';
 
 /** ガラスと金属に映す、まわりの景色 */
 export type Surroundings = {
@@ -86,10 +86,10 @@ const lightChunk = /* glsl */ `
   uniform vec4 area;
   uniform vec3 ambient;
   ${hushChunk}
-  ${swirlChunk}
+  ${flowChunk}
   vec4 lightAt(vec2 spot) {
     vec4 light = texture2D(lightMap, (spot - area.xy) / area.zw);
-    return vec4(light.rgb * hushAt(spot) * swirlAt(vec3(spot.x, 0.0, spot.y)), light.a);
+    return vec4(light.rgb * hushAt(spot) * flowAt(vec3(spot.x, 0.0, spot.y)), light.a);
   }
   float brightness(vec2 spot) {
     return dot(lightAt(spot).rgb, vec3(0.3, 0.5, 0.2));
@@ -128,7 +128,7 @@ const reflectionChunk = /* glsl */ `
 const lightUniforms = (grid: Grid, light: Texture, show: Show) => ({
   hush: show.uniforms.hush,
   hushArea: show.uniforms.hushArea,
-  swirl: show.uniforms.swirl,
+  clock: show.uniforms.clock,
   lightMap: { value: light },
   area: { value: new Vector4(grid.minX, grid.minZ, grid.width, grid.depth) },
   ambient: { value: new Color(...AMBIENT) },
@@ -164,7 +164,7 @@ export const createSurfaceMaterial = (
           // 紙のランタン。下の炎に近いほど明るい
           float flame = mix(1.0, 0.3, smoothstep(0.0, 1.0, vExtra.w));
           float rim = 0.65 + 0.35 * abs(dot(n, view));
-          gl_FragColor = vec4(applyFog(vTone * flame * rim * hushAt(vWorld.xz) * swirlAt(vWorld), distanceToEye * 0.7), 1.0);
+          gl_FragColor = vec4(applyFog(vTone * flame * rim * hushAt(vWorld.xz) * flowAt(vWorld), distanceToEye * 0.7), 1.0);
           return;
         }
         if (pattern == 10.0) {

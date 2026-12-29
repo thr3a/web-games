@@ -191,7 +191,8 @@ export const PLAN = {
     })
   },
   river: { x0: -110, x1: 64, z0: -94, z1: -82, crossings: [-55, 47] },
-  waterfall: { x: 68, z: -88, width: 27, height: 60 },
+  /** 川の東の端に広がる水辺 */
+  pool: { x0: 64, z0: -104, x1: 74, z1: -72 },
   /** 広場から西へ、門を順にくぐって大聖堂へ向かう */
   cathedral: { x: -104, z: -38, gateXs: range(-89, -38, 8.5) },
   wisteria: {
@@ -358,7 +359,7 @@ export const PLAN = {
     { x: -29.2, z: 0, rx: 0.2, rz: 9, y: DECK, count: 5, look: [-120, 0] },
     { x: 30, z: -45.7, rx: 40, rz: 0.2, y: DECK, count: 8, look: [30, 0] },
     { x: 7.4, z: -86, rx: 0.2, rz: 10, y: DECK, count: 5, look: [68, -88] },
-    { x: 54, z: -76, rx: 5, rz: 3, count: 10, look: [68, -88] },
+    { x: 54, z: -76, rx: 5, rz: 3, count: 10, look: [5, -88] },
     { x: 30, z: 84, rx: 16, rz: 5, count: 14, look: [30, 98] },
     { x: 30, z: 111, rx: 14, rz: 5, count: 8, look: [30, 98] },
     { x: -92, z: -38, rx: 3, rz: 14, count: 14, look: [-104, -38] },

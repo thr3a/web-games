@@ -12,7 +12,7 @@ import { chunkKey, type Rgb } from './boxes';
 import { createRandom } from './random';
 import { ACT, type Act } from './show';
 
-/** 電球1個の明滅。位相・速さ（ラジアン毎秒）・暗くなる深さ。位相を位置で決めれば、光の波にもなる */
+/** 電球1個の明滅。位相・速さ（ラジアン毎秒）・暗くなる深さ。位相を位置で決めれば、光の波にもなる。ACT.pulse では、位相の代わりに幹の根元からの道のりを渡す */
 export type Blink = readonly [phase: number, speed: number, depth: number];
 
 export type BulbField = {

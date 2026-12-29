@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three';
 import type { Rgb } from './boxes';
+import type { Blink } from './bulbs';
 import { cellAt } from './grid';
 import type { Act } from './show';
 import { bulb, type World } from './world';
@@ -49,12 +50,13 @@ export const floorBulb = (
   color: Rgb,
   strength: number,
   power: number,
-  act?: Act
+  act?: Act,
+  blink?: Blink
 ) => {
   const { grid } = world;
   const cell = cellAt(grid, x, z);
   if (cell < 0 || grid.kind[cell] === null || grid.blocked[cell] || grid.height[cell] !== 0) return;
-  bulb(world, x, 0.04, z, size, color, strength, power, undefined, act);
+  bulb(world, x, 0.04, z, size, color, strength, power, blink, act);
 };
 
 /** 2点の間に、まっすぐ電球を並べる */

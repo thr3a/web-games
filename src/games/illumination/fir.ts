@@ -154,47 +154,56 @@ export const addFir = (world: World, random: Random, x: number, z: number, look:
   }
 };
 
-/** 頂に載せる、奥行きのある光の星 */
+/** 八芒星の光条の向き。広場の東西と南北のどちらからも八芒星に見えるよう、2面を直角に組む */
+const STAR_SPIKES: readonly { heading: Vector3; reach: number }[] = [
+  ...[-1, 1].flatMap((side) => [
+    { heading: new Vector3(0, side, 0), reach: 1 },
+    { heading: new Vector3(side, 0, 0), reach: 1 },
+    { heading: new Vector3(0, 0, side), reach: 1 }
+  ]),
+  // 斜めの光条は短くして、上下左右の長いとげを際立たせる
+  ...[-1, 1].flatMap((side) =>
+    [-1, 1].flatMap((rise) => [
+      { heading: new Vector3(side, rise, 0).normalize(), reach: 0.66 },
+      { heading: new Vector3(0, rise, side).normalize(), reach: 0.66 }
+    ])
+  )
+];
+
+/** 頂に載せる、鋭いとげが四方八方に突き出した光の八芒星 */
 export const addStar = (world: World, x: number, y: number, z: number, radius: number, act: Act = ACT.none) => {
-  const outline = Array.from({ length: 10 }, (_, i) => {
-    const angle = (i / 10) * TAU + Math.PI / 2;
-    const r = i % 2 === 0 ? radius : radius * 0.42;
-    return [Math.cos(angle) * r, Math.sin(angle) * r] as const;
-  });
   const color = rgb(0xffcf7a);
-  const gap = 0.16;
-  // 広場の東西と南北のどちらからも星に見えるよう、2枚を直角に組む
-  for (const isAlongX of [true, false]) {
-    for (const side of [-1, 1]) {
-      const middle = side * radius * 0.2;
-      const dot = (u: number, v: number, w: number, strength: number) =>
-        bulb(
-          world,
-          x + (isAlongX ? u : w),
-          y + v,
-          z + (isAlongX ? w : u),
-          0.085,
-          color,
-          strength,
-          0.004,
-          undefined,
-          act
-        );
-      outline.forEach(([u0, v0], i) => {
-        const [u1, v1] = outline[(i + 1) % 10];
-        const count = Math.round(Math.hypot(u1 - u0, v1 - v0) / gap);
-        for (let k = 0; k < count; k++) {
-          const t = k / count;
-          const u = u0 + (u1 - u0) * t;
-          const v = v0 + (v1 - v0) * t;
-          dot(u, v, 0, 2.4);
-          // 縁から中央の稜線へ、面を電球で埋める
-          for (let s = 0.12; s < 1; s += 0.12) dot(u * (1 - s), v * (1 - s), middle * s, 1.5);
-        }
-      });
+  // 小さな星でもとげの先が丸くつぶれないよう、電球も小さくする
+  const size = Math.min(0.085, radius * 0.05);
+  const gap = size * 1.9;
+  const spots: { at: Vector3; t: number }[] = [];
+  for (const { heading, reach } of STAR_SPIKES) {
+    const length = radius * reach;
+    const side = new Vector3(heading.z, 0, -heading.x);
+    if (side.lengthSq() === 0) side.set(1, 0, 0);
+    side.normalize();
+    const front = new Vector3().crossVectors(heading, side);
+    const steps = Math.round(length / gap);
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      // 根元から先へ、まっすぐ細くなる円錐の表面に電球を並べる
+      const width = radius * 0.17 * reach * (1 - t);
+      const count = Math.max(1, Math.round((TAU * width) / gap));
+      for (let k = 0; k < count; k++) {
+        const angle = ((k + (i % 2) * 0.5) / count) * TAU;
+        const at = new Vector3(x, y, z)
+          .addScaledVector(heading, length * t)
+          .addScaledVector(side, Math.cos(angle) * width)
+          .addScaledVector(front, Math.sin(angle) * width);
+        spots.push({ at, t });
+      }
     }
   }
-  bulb(world, x, y, z, radius * 0.5, color, 1.6, 0, undefined, act);
+  const power = (radius * 6.4) / spots.length;
+  for (const { at, t } of spots) {
+    bulb(world, at.x, at.y, at.z, size * (1 - t * 0.5), color, 1.5 + t * 1.3, power, undefined, act);
+  }
+  bulb(world, x, y, z, radius * 0.3, color, 1.6, 0, undefined, act);
 };
 
 /** 根元を囲む、低い石の花壇 */

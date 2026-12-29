@@ -8,7 +8,9 @@ export const ACT = {
   tree: 2,
   square: 3,
   /** 青いトンネルの渦に合わせて光る。ショーには加わらない */
-  swirl: 4
+  swirl: 4,
+  /** 大藤棚の、幹から花の先へ渡る波に合わせて光る。ショーには加わらない */
+  pulse: 5
 } as const;
 export type Act = (typeof ACT)[keyof typeof ACT];
 
@@ -37,8 +39,8 @@ export type Show = {
     hush: { value: Vector3 };
     /** ショーに合わせて明るさを変える範囲 */
     hushArea: { value: Vector4 };
-    /** 青いトンネルの渦を回す時計。渦がない場所では負 */
-    swirl: { value: number };
+    /** 青いトンネルの渦と、大藤棚の波を進める時計。どちらもない場所では負 */
+    clock: { value: number };
   };
   update: (time: number) => void;
 };
@@ -48,11 +50,11 @@ export const createShow = (): Show => {
   const { x0, z0, x1, z1 } = PLAN.square;
   const show = { value: -1 };
   const hush = { value: new Vector3(1, 1, 1) };
-  const swirl = { value: -1 };
+  const clock = { value: -1 };
   return {
-    uniforms: { show, hush, hushArea: { value: new Vector4(x0, z0, x1, z1) }, swirl },
+    uniforms: { show, hush, hushArea: { value: new Vector4(x0, z0, x1, z1) }, clock },
     update: (time) => {
-      swirl.value = time;
+      clock.value = time;
       const since = time < FIRST ? -1 : (time - FIRST) % EVERY;
       show.value = since > LENGTH ? -1 : since;
       if (show.value < 0) {

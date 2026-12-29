@@ -67,8 +67,8 @@ export type MeshBatch = {
   /** 垂直なガラス。left と right は下端の両端で、外から見た左右 */
   pane: (left: Spot3, right: Spot3, height: number, room: Room) => void;
   floor: (x0: number, z0: number, x1: number, z1: number, y: number, paving: Paving) => void;
-  /** 水面。rough は 0〜1 の波立ち */
-  water: (x0: number, z0: number, x1: number, z1: number, y: number, rough: (x: number) => number) => void;
+  /** 水面 */
+  water: (x0: number, z0: number, x1: number, z1: number, y: number) => void;
   /** 光の幕。columns は、裾の位置・上端の位置・裾に沿った距離・明るさの並び */
   veil: (columns: readonly { foot: Vector3; head: Vector3; along: number; strength: number }[], seed: number) => void;
   /** 敷いた床すべてを囲む範囲 */
@@ -340,7 +340,7 @@ export const createMeshBatch = (zoneAt: (x: number, z: number) => number = () =>
       }
       buffers.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
     },
-    water: (x0, z0, x1, z1, y, rough) => {
+    water: (x0, z0, x1, z1, y) => {
       const step = 4;
       for (let x = x0; x < x1; x += step) {
         const end = Math.min(x1, x + step);
@@ -352,7 +352,7 @@ export const createMeshBatch = (zoneAt: (x: number, z: number) => number = () =>
           [end, z1],
           [end, z0]
         ]) {
-          vertex(buffers, px, y, pz, 0, 1, 0, [1, 1, 1], [rough(px), 0, 0, 0]);
+          vertex(buffers, px, y, pz, 0, 1, 0, [1, 1, 1], [0, 0, 0, 0]);
         }
         buffers.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
       }
