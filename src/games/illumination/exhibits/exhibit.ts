@@ -2,7 +2,8 @@ import type { Material, Object3D } from 'three';
 import { addSkyline } from '../buildings';
 import { type Actor, createFigureMesh, passerbyParts } from '../figures';
 import { cellAt, createGrid, eachCell, type Grid, type Kind, nearestFloor } from '../grid';
-import { addGround, createWorld, finishWorld, type Stage } from '../stage';
+import type { Paving } from '../meshes';
+import { addGround, createWorld, finishWorld, type ProbeSpot, type Stage } from '../stage';
 import type { World } from '../world';
 
 /** 毎フレーム形や色を変える部分 */
@@ -20,6 +21,10 @@ export type Exhibit = {
   /** ひと目で伝える見どころ */
   summary: string;
   floor: Kind;
+  /** 街と同じ磨いた石を敷くときに使う。省略時は、ただの床 */
+  paving?: Paving;
+  /** ガラスと金属へ映す景色。省略時は映り込みなし */
+  probes?: readonly ProbeSpot[];
   start: Stage['start'];
   overview: NonNullable<Stage['overview']>;
   /** 床の高さ。省略時は平ら */
@@ -66,13 +71,14 @@ export const createExhibitStage = (exhibit: Exhibit): Stage => {
     grid.kind[cell] = exhibit.floor;
     grid.height[cell] = exhibit.heightAt?.(x, z) ?? 0;
   });
-  const world = createWorld(grid, 7);
-  addGround(world);
+  const { paving, probes } = exhibit;
+  const world = createWorld(grid, 7, probes);
+  addGround(world, paving === undefined ? undefined : () => paving);
   exhibit.build(world);
   const onlookers = createOnlookers(grid, world, exhibit);
   addSkyline(world);
 
-  const { group, actorMaterial, tick, prepare, beforeRender, dispose } = finishWorld(world);
+  const { group, actorMaterial, tick, prepare, beforeRender, dispose } = finishWorld(world, probes);
   const figures = createFigureMesh(onlookers, actorMaterial);
   figures.update();
   group.add(figures.mesh);

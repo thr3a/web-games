@@ -7,6 +7,7 @@ import { cellAt, createGrid, eachCell, type Grid } from './grid';
 import { addIlluminations } from './illuminations';
 import { DECK, PLAN } from './plan';
 import { addGround, createWorld, finishWorld, type PavingAt, type ProbeSpot, type Stage } from './stage';
+import { createShopkeepers } from './stall';
 import { addWonders } from './wonders';
 
 /** 光の色がよく映る所ほど、大判で磨いた石にする */
@@ -70,7 +71,8 @@ export const createCity = (): Stage => {
   const { group, actorMaterial, tick, prepare, beforeRender, dispose } = finishWorld(world, PROBES, true);
   const crowd = createCrowd(grid, actorMaterial);
   const drones = createDroneShow(CHRISTMAS_FLIGHT, PLAN.plaza.x, PLAN.plaza.z);
-  group.add(crowd.mesh, drones.group);
+  const shopkeepers = createShopkeepers(PLAN.stalls, PLAN.seed + 140, actorMaterial);
+  group.add(crowd.mesh, drones.group, shopkeepers.group);
   let hasReachedDeck = false;
   return {
     group,
@@ -80,6 +82,7 @@ export const createCity = (): Stage => {
     update: (delta, playerX, playerZ, eye, floorY) => {
       tick(delta);
       crowd.update(delta, playerX, playerZ, eye);
+      shopkeepers.update(delta);
       // 空中回廊へ初めて上りきったときに開演し、その後は降りても繰り返す
       hasReachedDeck ||= grid.deck[cellAt(grid, playerX, playerZ)] === floorY;
       if (hasReachedDeck) drones.update(delta, playerX, playerZ);
@@ -88,6 +91,7 @@ export const createCity = (): Stage => {
     beforeRender,
     dispose: () => {
       crowd.dispose();
+      shopkeepers.dispose();
       drones.dispose();
       dispose();
     }

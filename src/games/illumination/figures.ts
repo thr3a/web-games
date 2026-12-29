@@ -104,6 +104,40 @@ export const passerbyParts = (random: Random): Part[] => {
   ];
 };
 
+/** 屋台の店員。通行人と同じ体つきで、エプロンを着け、ひじを曲げて台の上で手を動かす */
+export const shopkeeperParts = (random: Random, apron: Rgb): Part[] => {
+  const sweater = rgb(random.pick([0xd8cdb8, 0x7a2e34, 0x35503f, 0x4a5f80]));
+  const legs = rgb(random.pick([0x20232c, 0x33384a, 0x4a4038]));
+  const hair = rgb(random.pick([0x1c1614, 0x2e1f17, 0x54382a]));
+  const hat = rgb(random.pick([0xb8282e, 0xe4dccb, 0x2f5a40]));
+  const cuff = rgb(0xf2ece4);
+  const arm = (side: number, swing: number) => {
+    const elbow = [side * 0.3, 1.15, 0] as const;
+    return [
+      part([0.14, 0.32, 0.17], [side * 0.3, 1.36, 0], [0, -0.13, 0], 0, sweater),
+      part([0.12, 0.12, 0.3], elbow, [0, 0, 0.18], swing, sweater),
+      part([0.13, 0.13, 0.04], elbow, [0, 0, 0.32], swing, cuff),
+      part([0.1, 0.1, 0.1], elbow, [0, 0, 0.38], swing, SKIN)
+    ];
+  };
+  return [
+    part([0.17, 0.68, 0.2], [-0.11, 0.72, 0], [0, -0.36, 0], 0, legs),
+    part([0.17, 0.68, 0.2], [0.11, 0.72, 0], [0, -0.36, 0], 0, legs),
+    part([0.46, 0.78, 0.28], [0, 1.02, 0], [0, 0, 0], 0, sweater),
+    part([0.34, 0.36, 0.02], [0, 1.2, 0.15], [0, 0, 0], 0, apron),
+    part([0.49, 0.46, 0.31], [0, 0.8, 0], [0, 0, 0], 0, apron),
+    ...arm(-1, 0.07),
+    ...arm(1, 0.24),
+    part([0.34, 0.1, 0.31], [0, 1.44, 0], [0, 0, 0], 0, cuff),
+    part([0.3, 0.28, 0.3], [0, 1.62, 0], [0, 0, 0], 0, SKIN),
+    part([0.34, 0.26, 0.1], [0, 1.62, -0.14], [0, 0, 0], 0, hair),
+    // 折り返しとぼんぼりの付いた毛糸の帽子
+    part([0.35, 0.08, 0.35], [0, 1.75, -0.01], [0, 0, 0], 0, cuff),
+    part([0.32, 0.12, 0.32], [0, 1.84, -0.01], [0, 0, 0], 0, hat),
+    part([0.1, 0.1, 0.1], [0, 1.94, -0.01], [0, 0, 0], 0, cuff)
+  ];
+};
+
 export type FigureMesh = { mesh: InstancedMesh; update: () => void; dispose: () => void };
 
 /** 複数の人物を1つの InstancedMesh で描く */

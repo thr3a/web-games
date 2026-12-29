@@ -3,11 +3,11 @@ import { addAvenue, isStation } from './avenue';
 import type { Rgb } from './boxes';
 import { addFir, addPlanter, addStar } from './fir';
 import { block } from './grid';
-import { addMarket } from './market';
 import { WARM } from './palette';
 import { PLAN } from './plan';
 import { createRandom } from './random';
 import { addSquare } from './square';
+import { addStalls } from './stall';
 import { addTunnel } from './tunnel';
 import { bulb, groundAt, type World, wash } from './world';
 
@@ -67,5 +67,5 @@ export const addIlluminations = (world: World) => {
   addSquare(world);
   addSmallTrees(world);
   addGarlands(world);
-  addMarket(world);
+  addStalls(world, PLAN.stalls, PLAN.seed + 140);
 };
