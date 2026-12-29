@@ -5,12 +5,13 @@ import { addFlowerHill } from './flowerHill';
 import { addFountains } from './fountains';
 import { block } from './grid';
 import { type Finish, PATTERN } from './meshes';
-import { BLUE, GOLD, ICE, PALE_GOLD, PARTY, SNOW, WARM } from './palette';
+import { GOLD, PARTY, WARM } from './palette';
 import { PLAN } from './plan';
+import { addRiverside } from './river';
 import { dim, mix, onSphere, TAU } from './shapes';
 import { addWhale } from './whale';
 import { addWisteria } from './wisteria';
-import { bulb, groundAt, type World, wash } from './world';
+import { bulb, groundAt, type World } from './world';
 
 /** 裏側の電球が透けないよう、中に詰めるブロックの球 */
 const blockBall = (world: World, x: number, y: number, z: number, radius: number, color: Rgb) => {
@@ -29,60 +30,6 @@ const blockBall = (world: World, x: number, y: number, z: number, radius: number
       }
     }
   }
-};
-
-/** 川幅いっぱいの光の流れ */
-const addRiver = (world: World) => {
-  const { x0, x1, z0, z1, crossings } = PLAN.river;
-  const { random } = world;
-  const lanes = 34;
-  for (let lane = 0; lane < lanes; lane++) {
-    const base = z0 + 0.4 + ((z1 - z0 - 0.8) * lane) / (lanes - 1);
-    const color = lane % 7 === 3 ? SNOW : lane % 3 === 0 ? ICE : BLUE;
-    for (let x = x0 + 0.3; x < x1 + 6; x += random.range(0.3, 0.5)) {
-      if (crossings.some((gap) => Math.abs(x - gap) < 3.1)) continue;
-      const z = base + Math.sin(x * 0.16 + lane * 0.35) * 0.5 + Math.sin(x * 0.05) * 0.4;
-      if (z < z0 + 0.1 || z > z1 - 0.1) continue;
-      const y = -0.38 + Math.sin(x * 0.5 + lane * 0.8) * 0.07;
-      bulb(world, x, y, z, 0.12, random.chance(0.05) ? PALE_GOLD : color, 1.6, 0.016);
-    }
-  }
-};
-
-/** 夜空から川へ落ちる、高さ60mの光の滝 */
-const addWaterfall = (world: World) => {
-  const { x, z, width, height } = PLAN.waterfall;
-  const { random } = world;
-  // 奥ほど高い幕を重ねて、厚みを出す
-  for (const [front, wide, tall] of [
-    [3, 1, 1],
-    [1.8, 0.96, 0.86],
-    [0.5, 0.92, 0.66],
-    [-1.6, 0.8, 0.34]
-  ]) {
-    const span = width * wide;
-    for (let across = -span / 2; across <= span / 2; across += 0.3) {
-      const top = height * tall * (1 - 0.22 * (across / (span / 2)) ** 2) * random.range(0.86, 1);
-      const phase = random.range(0, 9);
-      for (let y = 0; y < top; y += 0.36) {
-        const level = y / top;
-        // 上に行くほど粒を減らし、夜空に溶けるようにする
-        if (random.next() < 0.06 + level ** 5 * 0.8) continue;
-        const streak = 0.65 + 0.35 * Math.sin(y * 0.55 + phase);
-        const color = mix(mix(SNOW, ICE, Math.min(1, level * 1.6)), BLUE, level * 0.45);
-        const px = x + front + Math.sin(across * 0.5) * 0.7 - (1 - level) ** 4 * 1.6;
-        bulb(world, px, y - 0.3, z + across, 0.19, color, 2.3 * streak, 0.01);
-      }
-    }
-  }
-  // 滝つぼのしぶき
-  for (let i = 0; i < 2600; i++) {
-    const out = random.next() ** 1.6;
-    const y = random.next() ** 2 * 7 * (1 - out * 0.8);
-    const across = random.range(-width / 2, width / 2);
-    bulb(world, x - 2 - out * 9, y, z + across, 0.1, random.chance(0.6) ? SNOW : ICE, 1.4, 0.01);
-  }
-  wash(world, x - 6, z, 20, ICE, 0.5);
 };
 
 const PAPER: Finish = { pattern: PATTERN.lantern, gloss: 0, metal: 0 };
@@ -192,8 +139,7 @@ const addCanes = (world: World) => {
 /** 現実にはない規模や形のイルミネーション */
 export const addWonders = (world: World) => {
   addWhale(world);
-  addRiver(world);
-  addWaterfall(world);
+  addRiverside(world);
   addCathedral(world);
   addWisteria(world);
   addFlowerHill(world);

@@ -16,6 +16,10 @@ export type KeyakiLook = {
   /** 枝先を伸ばしてよい z の範囲。建物の壁に刺さるのを防ぐ */
   minZ: number;
   maxZ: number;
+  /** 枝の横への広がり。1 がケヤキの枝ぶり */
+  spread?: number;
+  /** 電球の間隔。大きいほどまばらに巻く */
+  winding?: number;
 };
 
 const BARK_TONE = rgb(0x6b5645);
@@ -97,7 +101,7 @@ const growLimbs = (random: Random) => {
 };
 
 /** 電飾の線を巻き付けたときの、電球の位置。太い枝ほど何周も巻く */
-const wrap = (random: Random, { points, radii }: Limb, place: (at: Vector3) => void) => {
+const wrap = (random: Random, { points, radii }: Limb, winding: number, place: (at: Vector3) => void) => {
   const spot = new Vector3();
   const along = new Vector3();
   const side = new Vector3();
@@ -112,7 +116,7 @@ const wrap = (random: Random, { points, radii }: Limb, place: (at: Vector3) => v
       const radius = radii[i - 1] + (radii[i] - radii[i - 1]) * t;
       const pitch = radius > 0.05 ? 0.15 : 0.4;
       const round = TAU * (radius + 0.02);
-      const step = (0.115 * pitch) / Math.hypot(pitch, round);
+      const step = (0.115 * winding * pitch) / Math.hypot(pitch, round);
       spot.lerpVectors(points[i - 1], points[i], t);
       spot.addScaledVector(side.clone().applyAxisAngle(along, angle), radius + 0.025);
       place(spot);
@@ -126,6 +130,7 @@ const wrap = (random: Random, { points, radii }: Limb, place: (at: Vector3) => v
 /** 電球を巻いた、葉の落ちたケヤキ */
 export const addKeyaki = (world: World, random: Random, x: number, z: number, look: KeyakiLook) => {
   const { mesh, grid } = world;
+  const { spread = 1, winding = 1 } = look;
   const base = groundAt(world, x, z);
   const cx = Math.floor(x) + 0.5;
   const cz = Math.floor(z) + 0.5;
@@ -141,7 +146,7 @@ export const addKeyaki = (world: World, random: Random, x: number, z: number, lo
   };
   for (const { points } of limbs) {
     for (const point of points) {
-      point.set(cx + point.x * scale, base + point.y * scale, cz + point.z * scale);
+      point.set(cx + point.x * scale * spread, base + point.y * scale, cz + point.z * scale * spread);
       point.z = -settle(-settle(point.z, look.maxZ), -look.minZ);
     }
   }
@@ -150,7 +155,7 @@ export const addKeyaki = (world: World, random: Random, x: number, z: number, lo
   for (const limb of limbs) {
     const thick = limb.radii[0];
     mesh.tube(limb.points, limb.radii, thick > 0.15 ? 10 : thick > 0.05 ? 6 : 3, BARK_TONE, BARK_FINISH);
-    wrap(random, limb, (at) => lamps.push(at.clone()));
+    wrap(random, limb, winding, (at) => lamps.push(at.clone()));
   }
   for (const lamp of lamps) {
     if (lamp.y < base + 0.35) continue;

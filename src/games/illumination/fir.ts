@@ -26,6 +26,8 @@ export type FirLook = {
   sizes: readonly [number, number];
   /** 木全体で周りを照らす強さ */
   power: number;
+  /** 小さな電球の色 */
+  warm?: Rgb;
   act?: Act;
 };
 
@@ -145,7 +147,7 @@ export const addFir = (world: World, random: Random, x: number, z: number, look:
   }
   const power = look.power / spots.length;
   for (const { at, isBig } of spots) {
-    const color: Rgb = isBig ? random.pick(PARTY) : WARM_WHITE;
+    const color: Rgb = isBig ? random.pick(PARTY) : (look.warm ?? WARM_WHITE);
     const size = sizes[isBig ? 1 : 0] * random.range(0.85, 1.15);
     const strength = isBig ? 2.1 : random.range(1.5, 2.6);
     bulb(world, at.x, at.y, at.z, size, color, strength, power, isBig ? undefined : twinkle(random), act);

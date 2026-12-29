@@ -50,13 +50,23 @@ export type MeshBatch = {
   /** 垂直なガラス。left と right は下端の両端で、外から見た左右 */
   pane: (left: Spot3, right: Spot3, height: number, room: Room) => void;
   floor: (x0: number, z0: number, x1: number, z1: number, y: number, paving: Paving) => void;
+  /** 水面。rough は 0〜1 の波立ち */
+  water: (x0: number, z0: number, x1: number, z1: number, y: number, rough: (x: number) => number) => void;
+  /** 光の幕。columns は、裾の位置・上端の位置・裾に沿った距離・明るさの並び */
+  veil: (columns: readonly { foot: Vector3; head: Vector3; along: number; strength: number }[], seed: number) => void;
   /** 敷いた床すべてを囲む範囲 */
   floorArea: () => Box3;
   /** surface と glass は、映り込む景色ごとに1つずつ */
-  build: (materials: { surface: readonly Material[]; glass: readonly Material[]; floor: Material }) => Group;
+  build: (materials: {
+    surface: readonly Material[];
+    glass: readonly Material[];
+    floor: Material;
+    water: Material;
+    veil: Material;
+  }) => Group;
 };
 
-type Layer = 'surface' | 'glass' | 'floor';
+type Layer = 'surface' | 'glass' | 'floor' | 'water' | 'veil';
 type Buffers = { positions: number[]; normals: number[]; colors: number[]; extras: number[]; indices: number[] };
 
 const CORNERS = [
@@ -78,12 +88,18 @@ const toMesh = ({ positions, normals, colors, extras, indices }: Buffers, materi
 
 /** zoneAt は、その場所で映り込ませる景色の番号 */
 export const createMeshBatch = (zoneAt: (x: number, z: number) => number = () => 0): MeshBatch => {
-  const layers: Record<Layer, Map<string, Buffers>> = { surface: new Map(), glass: new Map(), floor: new Map() };
+  const layers: Record<Layer, Map<string, Buffers>> = {
+    surface: new Map(),
+    glass: new Map(),
+    floor: new Map(),
+    water: new Map(),
+    veil: new Map()
+  };
 
   const floorArea = new Box3();
 
   const open = (layer: Layer, x: number, z: number) => {
-    const key = `${layer === 'floor' ? 0 : zoneAt(x, z)}|${chunkKey(x, z)}`;
+    const key = `${layer === 'surface' || layer === 'glass' ? zoneAt(x, z) : 0}|${chunkKey(x, z)}`;
     const found = layers[layer].get(key);
     if (found) return found;
     const created: Buffers = { positions: [], normals: [], colors: [], extras: [], indices: [] };
@@ -259,6 +275,40 @@ export const createMeshBatch = (zoneAt: (x: number, z: number) => number = () =>
       }
       buffers.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
     },
+    water: (x0, z0, x1, z1, y, rough) => {
+      const step = 4;
+      for (let x = x0; x < x1; x += step) {
+        const end = Math.min(x1, x + step);
+        const buffers = open('water', (x + end) / 2, (z0 + z1) / 2);
+        const start = buffers.positions.length / 3;
+        for (const [px, pz] of [
+          [x, z0],
+          [x, z1],
+          [end, z1],
+          [end, z0]
+        ]) {
+          vertex(buffers, px, y, pz, 0, 1, 0, [1, 1, 1], [rough(px), 0, 0, 0]);
+        }
+        buffers.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+      }
+    },
+    veil: (columns, seed) => {
+      columns.slice(1).forEach((right, index) => {
+        const left = columns[index];
+        const buffers = open('veil', left.foot.x, left.foot.z);
+        const start = buffers.positions.length / 3;
+        for (const [column, up] of [
+          [left, 0],
+          [right, 0],
+          [right, 1],
+          [left, 1]
+        ] as const) {
+          const { x, y, z } = up === 0 ? column.foot : column.head;
+          vertex(buffers, x, y, z, 0, 1, 0, [seed, 0, 0], [column.along, up, column.strength, 0]);
+        }
+        buffers.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+      });
+    },
     floorArea: () => floorArea.clone(),
     floor: (x0, z0, x1, z1, y, paving) => {
       floorArea.expandByPoint(new Vector3(x0, y, z0)).expandByPoint(new Vector3(x1, y, z1));
@@ -281,7 +331,9 @@ export const createMeshBatch = (zoneAt: (x: number, z: number) => number = () =>
           group.add(toMesh(buffers, materials[layer][Number.parseInt(key, 10)]));
         }
       }
-      for (const buffers of layers.floor.values()) group.add(toMesh(buffers, materials.floor));
+      for (const layer of ['floor', 'water', 'veil'] as const) {
+        for (const buffers of layers[layer].values()) group.add(toMesh(buffers, materials[layer]));
+      }
       return group;
     }
   };

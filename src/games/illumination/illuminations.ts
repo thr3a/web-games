@@ -3,7 +3,7 @@ import { addAvenue, isStation } from './avenue';
 import { type Rgb, rgb } from './boxes';
 import { block } from './grid';
 import { addMarket } from './market';
-import { BARK, LEAF, METAL, PALE_PINK, PARTY, PINK, WARM } from './palette';
+import { BARK, LEAF, METAL, PARTY, WARM } from './palette';
 import { type Facing, PLAN } from './plan';
 import { addSquare } from './square';
 import { addTunnel } from './tunnel';
@@ -93,11 +93,6 @@ export const wrappedTree = (
   }
 };
 
-/** 川の両岸に並ぶ、光の桜 */
-const addBlossoms = (world: World) => {
-  for (const [x, z] of PLAN.blossoms) wrappedTree(world, x, z, 8.5, PINK, PALE_PINK, 0.1);
-};
-
 /** 針金の箱に電球を付けた、光るギフトボックス */
 const addLightBoxes = (world: World) => {
   PLAN.lightBoxes.forEach(({ x, z, size }, index) => {
@@ -168,7 +163,6 @@ const addGarlands = (world: World) => {
 export const addIlluminations = (world: World) => {
   wash(world, -134, 0, 20, WARM, 0.35);
   addAvenue(world);
-  addBlossoms(world);
   addTunnel(world);
   addSquare(world);
   addLightBoxes(world);

@@ -1,8 +1,10 @@
 import { Vector3 } from 'three';
 import type { Rgb } from './boxes';
+import { addFir, addPlanter } from './fir';
 import { block } from './grid';
 import { ICE, PALE_GOLD, SNOW, WARM } from './palette';
 import { PLAN } from './plan';
+import { createRandom, type Random } from './random';
 import { floorBulb, mix, row } from './shapes';
 import { bulb, type World, wash } from './world';
 
@@ -19,25 +21,43 @@ const trail = ({ z, phase }: Curtain, x: number): [number, number] => [
   z + Math.sin(x * 0.055 + phase) * 6 + Math.sin(x * 0.19 + phase * 2) * 2.5
 ];
 
-const addCurtain = (world: World, curtain: Curtain) => {
+const addCurtain = (world: World, random: Random, curtain: Curtain, seed: number) => {
   const { x0, x1 } = PLAN.aurora;
-  const { random } = world;
-  for (let x = x0; x <= x1; x += 0.3) {
+  // 両端は短く淡くして、夜空に溶かす
+  const endAt = (x: number) => Math.max(0, Math.min(1, (x - x0) / 22, (x1 - x) / 22));
+  const bottomAt = (x: number) => curtain.bottom + Math.sin(x * 0.08 + curtain.phase) * 3 + (1 - endAt(x)) * 7;
+
+  // 粒の間を満たす、なめらかな光の幕
+  const columns = [];
+  let along = 0;
+  let last: Vector3 | null = null;
+  for (let x = x0; x <= x1; x += 0.75) {
     const [px, pz] = trail(curtain, x);
+    const foot = new Vector3(px, bottomAt(x), pz);
+    if (last) along += foot.distanceTo(last);
+    last = foot;
+    const tall = curtain.tall * (0.5 + 0.5 * endAt(x)) * 1.15;
+    const head = new Vector3(px + 4.5, foot.y + tall, pz - 4.5);
+    columns.push({ foot, head, along, strength: curtain.strength * endAt(x) * 0.62 });
+  }
+  world.mesh.veil(columns, seed);
+
+  for (let x = x0; x <= x1; x += 0.24) {
     // 縦の筋ごとに長さと明るさを変え、幕のひだに見せる
     const fold = 0.5 + 0.5 * Math.sin(x * 0.7 + Math.sin(x * 0.23) * 3);
-    // 両端は短く淡くして、夜空に溶かす
-    const end = Math.min(1, (x - x0) / 22, (x1 - x) / 22);
+    const end = endAt(x);
     const tall = curtain.tall * (0.55 + 0.45 * fold) * (0.35 + 0.65 * end) * random.range(0.85, 1);
-    const bottom = curtain.bottom + Math.sin(x * 0.08 + curtain.phase) * 3 + (1 - end) * 7;
-    for (let up = 0; up < tall; up += 0.5) {
+    for (let up = random.range(0, 0.5); up < tall; up += random.range(0.42, 0.72)) {
       const level = up / tall;
-      if (random.next() < level ** 1.6 * 0.9) continue;
+      if (random.next() < 0.15 + level ** 1.4 * 0.85) continue;
+      const at = x + random.range(-0.12, 0.12);
+      const [px, pz] = trail(curtain, at);
       const hem = level < 0.05 ? MAGENTA : GREEN;
       const color = level < 0.4 ? mix(hem, TEAL, level * 1.4) : mix(TEAL, PURPLE, Math.min(1, (level - 0.4) * 2.4));
-      const glow = curtain.strength * (0.55 + 0.45 * fold) * (1.25 - level * 0.75) * (0.3 + 0.7 * end);
+      const glow = curtain.strength * (0.55 + 0.45 * fold) * (1.6 - level) * (0.3 + 0.7 * end);
       const lean = level * 4;
-      bulb(world, px + lean, bottom + up, pz - lean, 0.2, color, glow, 0.004);
+      const blink = [x * 0.3 + seed, 0.7, 0.55] as const;
+      bulb(world, px + lean, bottomAt(at) + up, pz - lean, 0.1, color, glow * 1.3, 0.005, blink);
     }
   }
 };
@@ -61,12 +81,12 @@ const addDeer = (world: World, x: number, z: number, turn: number, scale: number
         center[1] + ny * size[1],
         center[2] + Math.sin(angle) * flat * size[2]
       );
-      bulb(world, point.x, point.y, point.z, 0.08, random.chance(0.2) ? PALE_GOLD : SNOW, 1.6, 0.006);
+      bulb(world, point.x, point.y, point.z, 0.05, random.chance(0.2) ? PALE_GOLD : SNOW, 1.9, 0.0035);
     }
   };
-  const limb = (from: Vector3, to: Vector3, color: Rgb) => row(world, from, to, 0.09, 0.09, color, 1.6, 0.004);
-  oval([0, 1.45, 0], [0.85, 0.42, 0.36], 420);
-  oval([1.28, 2.55, 0], [0.34, 0.2, 0.17], 120);
+  const limb = (from: Vector3, to: Vector3, color: Rgb) => row(world, from, to, 0.055, 0.052, color, 1.9, 0.0025);
+  oval([0, 1.45, 0], [0.85, 0.42, 0.36], 760);
+  oval([1.28, 2.55, 0], [0.34, 0.2, 0.17], 200);
   for (const side of [-0.1, 0, 0.1]) limb(at(0.65, 1.65, side), at(1.15, 2.5, side * 0.6), SNOW);
   for (const [forward, side] of [
     [0.6, 0.22],
@@ -89,16 +109,16 @@ const addDeer = (world: World, x: number, z: number, turn: number, scale: number
 
 /** 川の北岸の雪原と、その空にうねるオーロラ */
 export const addAurora = (world: World) => {
-  const { x0, x1, curtains, deer } = PLAN.aurora;
-  const { random } = world;
-  for (const curtain of curtains) {
-    addCurtain(world, curtain);
+  const { x0, x1, curtains, deer, firs } = PLAN.aurora;
+  const random = createRandom(PLAN.seed + 180);
+  for (const [index, curtain] of curtains.entries()) {
+    addCurtain(world, random, curtain, index);
     // 床への映り込み。幕の真下ほど濃い
-    for (let i = 0; i < 4500; i++) {
+    for (let i = 0; i < 2400; i++) {
       const [x, z] = trail(curtain, random.range(x0, x1));
       const spread = (random.next() + random.next() - 1) * 10;
       const color = Math.abs(spread) > 5 ? PURPLE : random.chance(0.4) ? TEAL : GREEN;
-      floorBulb(world, x, z + spread, 0.09, color, 1.2, 0.03);
+      floorBulb(world, x, z + spread, 0.042, color, 1.5, 0.056);
     }
     for (let x = x0 + 10; x <= x1 - 10; x += 6) {
       const [px, pz] = trail(curtain, x);
@@ -106,8 +126,25 @@ export const addAurora = (world: World) => {
     }
   }
   for (const { x, z, scale, turn } of deer) addDeer(world, x, z, turn, scale);
+  // 雪原の奥に、白い明かりをまとったモミの木を並べる
+  for (const [x, z, height] of firs) {
+    addPlanter(world, x, z, height * 0.24, 0.2);
+    addFir(world, random, x, z, {
+      height,
+      radius: height * 0.3,
+      bottom: height * 0.1,
+      gaps: [0.5, 0.32],
+      layers: 5,
+      spray: 0.62,
+      lamps: [2, 0],
+      sizes: [0.042, 0.06],
+      power: 1.2,
+      warm: mix(SNOW, WARM, 0.35)
+    });
+    block(world.grid, x - 1, z - 1, x + 1, z + 1);
+  }
   for (let i = 0; i < 2200; i++) {
     const color = random.chance(0.5) ? SNOW : ICE;
-    floorBulb(world, random.range(-96, -8), random.range(-136, -104), 0.07, color, 1.2, 0.01);
+    floorBulb(world, random.range(-96, -8), random.range(-136, -104), 0.036, color, 1.7, 0.01);
   }
 };

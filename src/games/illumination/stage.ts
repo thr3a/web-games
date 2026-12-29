@@ -20,6 +20,8 @@ import { createFloorReflection, createProbe } from './reflections';
 import { createShow } from './show';
 import { createSignBoard } from './signs';
 import { createFloorMaterial, createGlassMaterial, createSurfaceMaterial, createSurroundings } from './surfaces';
+import { createVeilMaterial } from './veil';
+import { createWaterMaterial } from './water';
 import type { World } from './world';
 
 /** 主人公が歩き回れる、組み立て済みの場所 */
@@ -180,8 +182,17 @@ export const finishWorld = (world: World, probeSpots: readonly ProbeSpot[] = [],
   const surfaceMaterials = views.map((around) => createSurfaceMaterial(grid, lightMap, around, show));
   const glassMaterials = views.map(createGlassMaterial);
   const floorMaterial = createFloorMaterial(grid, lightMap, reflection.mirror, show);
+  const { time } = bulbMaterial.uniforms;
+  const waterMaterial = createWaterMaterial(grid, lightMap, reflection.mirror, time);
+  const veilMaterial = createVeilMaterial(time);
   const bulbs = world.bulbs.build(bulbMaterial);
-  const meshes = world.mesh.build({ surface: surfaceMaterials, glass: glassMaterials, floor: floorMaterial });
+  const meshes = world.mesh.build({
+    surface: surfaceMaterials,
+    glass: glassMaterials,
+    floor: floorMaterial,
+    water: waterMaterial,
+    veil: veilMaterial
+  });
   const batches = new Group();
   batches.add(world.solid.build(solidMaterial), world.glow.build(glowMaterial), bulbs.group, meshes);
   const group = new Group();
@@ -214,8 +225,10 @@ export const finishWorld = (world: World, probeSpots: readonly ProbeSpot[] = [],
         // 粗い画面でも電球が画素の間に落ちて消えないようにする
         minAngle.value = kept * 1.8;
         floorMaterial.visible = false;
+        waterMaterial.visible = false;
         renderer.render(scene, eye);
         floorMaterial.visible = true;
+        waterMaterial.visible = true;
         minAngle.value = kept;
         gain.value = 1;
       });
@@ -233,7 +246,9 @@ export const finishWorld = (world: World, probeSpots: readonly ProbeSpot[] = [],
         bulbMaterial,
         ...surfaceMaterials,
         ...glassMaterials,
-        floorMaterial
+        floorMaterial,
+        waterMaterial,
+        veilMaterial
       ]) {
         material.dispose();
       }
