@@ -21,15 +21,7 @@ export type Choice = {
 };
 
 export type QuestionKind =
-  | 'nearer'
-  | 'hand'
-  | 'sameSection'
-  | 'section'
-  | 'between'
-  | 'nearest'
-  | 'notInSection'
-  | 'whichShop'
-  | 'order';
+  'nearer' | 'hand' | 'sameSection' | 'section' | 'between' | 'nearest' | 'notInSection' | 'whichShop' | 'order';
 
 export const QUESTION_KINDS: QuestionKind[] = [
   'nearer',
