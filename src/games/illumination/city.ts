@@ -2,7 +2,8 @@ import { Box3, Vector3 } from 'three';
 import { addBridges } from './bridges';
 import { addBuildings, addSkyline } from './buildings';
 import { createCrowd } from './crowd';
-import { createGrid, eachCell, type Grid } from './grid';
+import { CHRISTMAS_FLIGHT, createDroneShow } from './droneShow';
+import { cellAt, createGrid, eachCell, type Grid } from './grid';
 import { addIlluminations } from './illuminations';
 import { DECK, PLAN } from './plan';
 import { addGround, createWorld, finishWorld, type PavingAt, type ProbeSpot, type Stage } from './stage';
@@ -68,20 +69,26 @@ export const createCity = (): Stage => {
 
   const { group, actorMaterial, tick, prepare, beforeRender, dispose } = finishWorld(world, PROBES, true);
   const crowd = createCrowd(grid, actorMaterial);
-  group.add(crowd.mesh);
+  const drones = createDroneShow(CHRISTMAS_FLIGHT, PLAN.plaza.x, PLAN.plaza.z);
+  group.add(crowd.mesh, drones.group);
+  let hasReachedDeck = false;
   return {
     group,
     grid,
     actorMaterial,
     start: PLAN.start,
-    update: (delta, playerX, playerZ, eye) => {
+    update: (delta, playerX, playerZ, eye, floorY) => {
       tick(delta);
       crowd.update(delta, playerX, playerZ, eye);
+      // 空中回廊へ初めて上りきったときに開演し、その後は降りても繰り返す
+      hasReachedDeck ||= grid.deck[cellAt(grid, playerX, playerZ)] === floorY;
+      if (hasReachedDeck) drones.update(delta, playerX, playerZ);
     },
     prepare,
     beforeRender,
     dispose: () => {
       crowd.dispose();
+      drones.dispose();
       dispose();
     }
   };

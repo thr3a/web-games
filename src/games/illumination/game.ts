@@ -215,7 +215,7 @@ export const createGame = (
       walk(delta);
       follow(delta);
     }
-    stage.update(delta, pose.x, pose.z, camera.position);
+    stage.update(delta, pose.x, pose.z, camera.position, floorY);
     sky.group.position.copy(camera.position);
     stage.beforeRender(renderer, scene, camera);
     composer.render(delta);

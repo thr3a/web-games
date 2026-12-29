@@ -33,7 +33,8 @@ export type Stage = {
   start: { x: number; z: number; yaw: number };
   /** 全景を見るときの、注視点の高さ・そこからの距離・カメラの高さ */
   overview?: { y: number; distance: number; eye: number };
-  update: (delta: number, playerX: number, playerZ: number, eye: Vector3) => void;
+  /** floorY は、主人公が立つ床の高さ */
+  update: (delta: number, playerX: number, playerZ: number, eye: Vector3, floorY: number) => void;
   /** 場所に入ったとき、一度だけ呼ぶ準備 */
   prepare: (renderer: WebGLRenderer, scene: Scene) => void;
   /** 毎フレーム、画面を描く直前に呼ぶ */
