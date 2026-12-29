@@ -33,7 +33,8 @@ const SHOULDER = 0.5;
 const EYE = 1.62;
 /** 空中回廊では、手すり越しに広場の床まで見下ろせるようカメラを上げる */
 const DECK_LIFT = 1.3;
-const BLOOM = 0.42;
+/** 電球のにじみは材質側で描くので、画面全体のブルームは空を染めない程度に抑える */
+const BLOOM = 0.16;
 const VIEW_ANGLE = 62;
 /** 全景で中心の周りを回る速さ（ラジアン毎秒） */
 const ORBIT_SPEED = 0.06;
@@ -56,7 +57,9 @@ export const createGame = (
   const camera = new PerspectiveCamera(VIEW_ANGLE, 1, 0.1, 1400);
 
   const composer = new EffectComposer(renderer, new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 }));
-  const bloom = new UnrealBloomPass(new Vector2(256, 256), BLOOM, 0.5, 0.32);
+  const bloom = new UnrealBloomPass(new Vector2(256, 256), BLOOM, 0, 1);
+  // 大きなぼかしほど弱め、にじみを光のまわりに留める
+  bloom.compositeMaterial.uniforms.bloomFactors.value = [1, 0.7, 0.35, 0.1, 0];
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -82,7 +85,10 @@ export const createGame = (
     boom = BOOM;
     lift = 0;
     orbit = start.yaw + Math.PI;
-    scene.add(stage.group, heroine.mesh);
+    scene.add(stage.group);
+    // 主人公が映り込みに写らないよう、置く前に撮る
+    stage.prepare(renderer, scene);
+    scene.add(heroine.mesh);
   };
   const leave = () => {
     scene.remove(stage.group, heroine.mesh);
@@ -211,6 +217,7 @@ export const createGame = (
     }
     stage.update(delta, pose.x, pose.z, camera.position);
     sky.group.position.copy(camera.position);
+    stage.beforeRender(renderer, scene, camera);
     composer.render(delta);
   });
 

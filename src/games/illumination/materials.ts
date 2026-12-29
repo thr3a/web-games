@@ -1,14 +1,23 @@
-import { Color, type DataTexture, ShaderMaterial, Vector4 } from 'three';
+import {
+  Color,
+  CustomBlending,
+  type DataTexture,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  ShaderMaterial,
+  Vector4
+} from 'three';
+import { THIN_DISTANCE, THIN_FLOOR } from './bulbs';
 import type { Grid } from './grid';
 
-export const FOG_COLOR = new Color(0x0b1024);
+export const FOG_COLOR = new Color(0x091128);
 /** 電球が届かない所の、夜の青い明るさ */
 const AMBIENT: readonly [number, number, number] = [0.095, 0.105, 0.175];
 export const FOG_DENSITY = 0.0036;
 /** 電球の見かけの大きさの下限（ラジアン） */
 const MIN_ANGLE = 0.0019;
 
-const fogChunk = /* glsl */ `
+export const fogChunk = /* glsl */ `
   uniform vec3 fogTint;
   uniform float fogDensity;
   vec3 applyFog(vec3 color, float distanceToEye) {
@@ -105,45 +114,70 @@ export const createGlowMaterial = () =>
     `
   });
 
-/** 電球の材質。常にカメラを向く四角を、近くでは丸く抜いて描く */
+/** 電球の材質。光の芯のまわりに、にじみを重ねて描く */
 export const createBulbMaterial = () =>
   new ShaderMaterial({
+    // 芯は後ろを隠し、にじみは後ろに足し合わせる
+    blending: CustomBlending,
+    blendSrc: OneFactor,
+    blendDst: OneMinusSrcAlphaFactor,
+    transparent: true,
+    depthWrite: false,
     uniforms: {
       minAngle: { value: MIN_ANGLE },
+      time: { value: 0 },
+      gain: { value: 1 },
       fogTint: { value: FOG_COLOR },
       fogDensity: { value: FOG_DENSITY * 0.7 }
     },
     vertexShader: /* glsl */ `
       uniform float minAngle;
+      uniform float time;
+      uniform float gain;
       attribute vec4 spot;
       attribute vec3 tint;
+      attribute vec3 blink;
       varying vec3 vTint;
       varying vec2 vCorner;
       varying float vDistance;
-      varying float vCut;
+      varying float vNear;
       void main() {
         vec3 toEye = cameraPosition - spot.xyz;
         vDistance = length(toEye);
         float size = max(spot.w * 1.15, vDistance * minAngle);
+        // 近くの電球だけ、にじみの分まで四角を広げる。遠くまで広げると塗る面積が増えて重い
+        vNear = smoothstep(0.0022, 0.011, size / vDistance);
+        float spread = mix(1.0, 3.2, vNear);
         // 壁や葉に埋もれないよう、少しだけ手前に出す
         vec4 view = viewMatrix * vec4(spot.xyz + toEye / vDistance * spot.w * 0.5, 1.0);
-        view.xy += position.xy * size;
+        view.xy += position.xy * 2.0 * size * spread;
         // 大きく描いた分だけ暗くして、遠くの光の塊が白く飛ぶのを防ぐ
-        vTint = tint * pow(spot.w * 1.15 / size, 0.7);
-        vCorner = position.xy;
-        vCut = size / vDistance > 0.004 ? 0.25 : 1.0;
+        float level = 1.0 - blink.z * (0.5 + 0.5 * sin(time * blink.y + blink.x));
+        // 間引いた分は、残りの電球を明るくして補う
+        float share = clamp(${THIN_DISTANCE.toFixed(1)} / vDistance, ${THIN_FLOOR.toFixed(2)}, 1.0);
+        vTint = tint * gain * level * pow(spot.w * 1.15 / size, 0.7) / sqrt(share);
+        vCorner = position.xy * 2.0 * spread;
         gl_Position = projectionMatrix * view;
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform float fogDensity;
       varying vec3 vTint;
       varying vec2 vCorner;
       varying float vDistance;
-      varying float vCut;
-      ${fogChunk}
+      varying float vNear;
       void main() {
-        if (dot(vCorner, vCorner) > vCut) discard;
-        gl_FragColor = vec4(applyFog(vTint, vDistance), 1.0);
+        float r = length(vCorner);
+        float edge = mix(1.0, 3.2, vNear);
+        if (r > edge) discard;
+        float core = 1.0 - smoothstep(mix(0.2, 0.34, vNear), mix(0.85, 0.5, vNear), r);
+        float fade = 1.0 - r / edge;
+        float halo = fade * fade * (0.05 + 0.3 / (1.0 + r * r * 5.0)) * vNear;
+        // 芯の中心だけ白熱させ、色はにじみの側で見せる
+        vec3 white = max(vTint.r, max(vTint.g, vTint.b)) * vec3(1.0, 0.9, 0.78);
+        vec3 hot = mix(vTint, white, 0.4 * vNear * (1.0 - smoothstep(0.0, 0.42, r)));
+        float clear = exp(-pow(vDistance * fogDensity, 2.0));
+        gl_FragColor = vec4((hot * core * 1.25 + vTint * halo) * clear, core);
       }
     `
   });

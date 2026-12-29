@@ -1,21 +1,8 @@
 import { Vector3 } from 'three';
+import { addAvenue, isStation } from './avenue';
 import { type Rgb, rgb } from './boxes';
 import { block, eachCell } from './grid';
-import {
-  BARK,
-  BLUE,
-  GOLD,
-  ICE,
-  LEAF,
-  LEAF_LIGHT,
-  METAL,
-  PALE_GOLD,
-  PALE_PINK,
-  PARTY,
-  PINK,
-  WARM,
-  WOOD
-} from './palette';
+import { BARK, BLUE, GOLD, ICE, LEAF, LEAF_LIGHT, METAL, PALE_PINK, PARTY, PINK, WARM, WOOD } from './palette';
 import { type Facing, PLAN } from './plan';
 import { bulb, groundAt, type World, wash } from './world';
 
@@ -101,42 +88,6 @@ export const wrappedTree = (
   for (const lamp of lamps) {
     bulb(world, lamp.x, lamp.y, lamp.z, 0.085, random.chance(0.25) ? accent : main, 1.7, 2.1 / lamps.length);
   }
-};
-
-const gate = (world: World, x: number, z: number, half: number, text: string, facing: Facing) => {
-  const base = groundAt(world, x, z);
-  const top = 8.5;
-  for (const side of [-1, 1]) {
-    const pz = z + side * half;
-    world.solid.add(x, base + top / 2, pz, 0.6, top, 0.6, METAL);
-    block(world.grid, x - 0.5, pz - 0.5, x + 0.5, pz + 0.5);
-    for (let y = 0.4; y < top; y += 0.3) bulb(world, x + facing[0] * 0.36, base + y, pz, 0.12, GOLD, 1.7, 0.03);
-  }
-  world.solid.add(x, base + top, z, 0.5, 1.5, half * 2 + 0.6, METAL);
-  for (let dz = -half; dz <= half; dz += 0.3) {
-    for (const dy of [-0.8, 0.8]) bulb(world, x + facing[0] * 0.3, base + top + dy, z + dz, 0.12, GOLD, 1.7, 0.02);
-  }
-  world.signs.add(
-    { text, background: '#1a130a', color: '#ffd48a' },
-    x + facing[0] * 0.27,
-    base + top,
-    z,
-    9,
-    1.2,
-    facing
-  );
-};
-
-const addAvenue = (world: World) => {
-  const { avenue } = PLAN;
-  for (const x of avenue.treeXs) {
-    for (const row of avenue.rows) {
-      for (const side of [-1, 1]) {
-        wrappedTree(world, x, avenue.z + side * row, avenue.treeHeight, GOLD, PALE_GOLD, 0.2);
-      }
-    }
-  }
-  gate(world, avenue.gateX, avenue.z, 11.4, 'ともしび通り', [-1, 0]);
 };
 
 /** 川の両岸に並ぶ、光の桜 */
@@ -311,6 +262,7 @@ const addLightBoxes = (world: World) => {
 
 const addSmallTrees = (world: World) => {
   for (const [x, z] of PLAN.smallTrees) {
+    if (isStation(world, x, z)) continue;
     const base = groundAt(world, x, z);
     block(world.grid, x - 1, z - 1, x + 1, z + 1);
     world.solid.add(x, base + 0.3, z, 2, 0.6, 2, rgb(0x6d6258));

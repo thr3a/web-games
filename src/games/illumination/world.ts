@@ -1,7 +1,8 @@
 import type { BoxBatch, Rgb } from './boxes';
-import type { BulbBatch } from './bulbs';
+import type { Blink, BulbBatch } from './bulbs';
 import { cellAt, type Grid } from './grid';
 import type { LightField } from './lightField';
+import type { MeshBatch } from './meshes';
 import type { Random } from './random';
 import type { SignBoard } from './signs';
 
@@ -14,6 +15,8 @@ export type World = {
   /** 自分で光る箱 */
   glow: BoxBatch;
   bulbs: BulbBatch;
+  /** 石・金属・ガラスなど、質感のある形 */
+  mesh: MeshBatch;
   light: LightField;
   signs: SignBoard;
 };
@@ -27,9 +30,10 @@ export const bulb = (
   size: number,
   color: Rgb,
   strength: number,
-  power: number
+  power: number,
+  blink?: Blink
 ) => {
-  world.bulbs.add(x, y, z, size, color, strength);
+  world.bulbs.add(x, y, z, size, color, strength, blink);
   world.light.add(x, y, z, color, power);
 };
 

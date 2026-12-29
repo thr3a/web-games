@@ -60,7 +60,7 @@ export const createExhibitStage = (exhibit: Exhibit): Stage => {
   const onlookers = createOnlookers(grid, world, exhibit);
   addSkyline(world);
 
-  const { group, actorMaterial, dispose } = finishWorld(world);
+  const { group, actorMaterial, tick, prepare, beforeRender, dispose } = finishWorld(world);
   const figures = createFigureMesh(onlookers, actorMaterial);
   figures.update();
   group.add(figures.mesh);
@@ -70,7 +70,9 @@ export const createExhibitStage = (exhibit: Exhibit): Stage => {
     actorMaterial,
     start: exhibit.start,
     overview: exhibit.overview,
-    update: () => undefined,
+    update: tick,
+    prepare,
+    beforeRender,
     dispose: () => {
       figures.dispose();
       dispose();

@@ -1,7 +1,8 @@
 import { CanvasTexture, Group, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
 import type { Facing } from './plan';
 
-type SignLook = { text: string; background: string; color: string };
+/** background が transparent なら文字だけを描く。isBrand は、字間を空けた欧文の店名 */
+type SignLook = { text: string; background: string; color: string; isBrand?: boolean };
 
 export type SignBoard = {
   group: Group;
@@ -10,6 +11,8 @@ export type SignBoard = {
 };
 
 const FONT = '"Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif';
+
+const BRAND_FONT = '"Optima", "Futura", "Avenir Next", "Helvetica Neue", Arial, sans-serif';
 
 const drawSign = (look: SignLook, ratio: number) => {
   const canvas = document.createElement('canvas');
@@ -30,7 +33,12 @@ const drawSign = (look: SignLook, ratio: number) => {
   context.textBaseline = 'middle';
   const letters = [...look.text];
   const size = Math.min(canvas.height * 0.68, (canvas.width * 0.9) / letters.length);
-  context.font = `bold ${size}px ${FONT}`;
+  if (look.isBrand) {
+    context.font = `500 ${size}px ${BRAND_FONT}`;
+    context.letterSpacing = `${size * 0.22}px`;
+  } else {
+    context.font = `bold ${size}px ${FONT}`;
+  }
   context.fillText(look.text, canvas.width / 2, canvas.height * 0.54);
   return texture;
 };
@@ -44,9 +52,14 @@ export const createSignBoard = (): SignBoard => {
     group,
     add: (look, x, y, z, width, height, [nx, nz]) => {
       const ratio = Math.round((width / height) * 10) / 10;
-      const key = `${look.text}|${look.background}|${ratio}`;
+      const key = `${look.text}|${look.background}|${look.color}|${ratio}`;
       const material =
-        materials.get(key) ?? new MeshBasicMaterial({ map: drawSign(look, width / height), color: 0xb4b4b4 });
+        materials.get(key) ??
+        new MeshBasicMaterial({
+          map: drawSign(look, width / height),
+          color: 0xb4b4b4,
+          transparent: look.background === 'transparent'
+        });
       materials.set(key, material);
       const mesh = new Mesh(geometry, material);
       mesh.position.set(x, y, z);

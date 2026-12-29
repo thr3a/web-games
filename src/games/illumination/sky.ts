@@ -32,8 +32,8 @@ export const createSky = () => {
       varying vec3 vDirection;
       void main() {
         float height = clamp(normalize(vDirection).y, 0.0, 1.0);
-        vec3 zenith = vec3(0.0016, 0.0024, 0.0085);
-        gl_FragColor = vec4(mix(horizon * 1.5, zenith, pow(height, 0.45)), 1.0);
+        vec3 zenith = vec3(0.0022, 0.0048, 0.021);
+        gl_FragColor = vec4(mix(horizon * 1.7, zenith, pow(height, 0.5)), 1.0);
       }
     `
   });

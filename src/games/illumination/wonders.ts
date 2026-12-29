@@ -5,6 +5,7 @@ import { addCathedral } from './cathedral';
 import { addFlowerHill } from './flowerHill';
 import { addFountains } from './fountains';
 import { block } from './grid';
+import { type Finish, PATTERN } from './meshes';
 import { BLUE, GOLD, ICE, PALE_GOLD, PARTY, PINK, SNOW, WARM } from './palette';
 import { PLAN } from './plan';
 import { curve, dim, floorBulb, mix, onSphere, TAU } from './shapes';
@@ -264,10 +265,22 @@ const addWaterfall = (world: World) => {
   wash(world, x - 6, z, 20, ICE, 0.5);
 };
 
+const PAPER: Finish = { pattern: PATTERN.lantern, gloss: 0, metal: 0 };
+/** ランタンの輪郭。大きさ1のときの [半径, 高さ] を下から並べる */
+const LANTERN = [
+  [0, -0.6],
+  [0.34, -0.62],
+  [0.46, -0.1],
+  [0.52, 0.3],
+  [0.42, 0.58],
+  [0.2, 0.7],
+  [0, 0.72]
+] as const;
+
 /** 駅前の空へ昇っていくランタンの群れ */
 const addLanterns = (world: World) => {
   const { x0, x1, z0, z1, count, gap } = PLAN.lanterns;
-  const { random, glow } = world;
+  const { random, mesh } = world;
   for (let i = 0; i < count; i++) {
     const x = random.range(x0, x1);
     const z = random.range(z0, z1);
@@ -277,8 +290,9 @@ const addLanterns = (world: World) => {
     if (z > gap.z0 && z < gap.z1 && y < gap.top) continue;
     const size = random.range(0.45, 0.85);
     const color = mix(WARM, GOLD, random.next());
-    glow.add(x, y, z, size, size * 1.35, size, dim(color, random.range(0.8, 1.25)));
-    glow.add(x, y - size * 0.72, z, size * 0.7, size * 0.12, size * 0.7, dim(PALE_GOLD, 2));
+    // 上がふくらんだ、紙の熱気球の形
+    const profile = LANTERN.map(([r, h]) => [r * size, h * size] as const);
+    mesh.lathe([x, y, z], profile, 12, dim(color, random.range(1.1, 1.7)), PAPER);
     if (y < 18) world.light.add(x, y, z, GOLD, 0.45);
   }
 };

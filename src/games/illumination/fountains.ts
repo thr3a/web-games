@@ -1,5 +1,6 @@
 import { type Rgb, rgb } from './boxes';
 import { block } from './grid';
+import { PATTERN } from './meshes';
 import { GOLD, ICE, PARTY, WARM } from './palette';
 import { PLAN } from './plan';
 import { mix, TAU } from './shapes';
@@ -20,10 +21,16 @@ export const addFountain = (world: World, x: number, z: number, size: number, co
       const y = rise * (2 * t - t * t) * 0.75 + 0.2;
       if (y < 0.1) break;
       const px = x + Math.cos(angle) * speed * t;
-      bulb(world, px, y, z + Math.sin(angle) * speed * t, 0.09, mix(WARM, color, Math.min(1, t)), 1.7 - t * 0.6, 0.004);
+      bulb(world, px, y, z + Math.sin(angle) * speed * t, 0.07, mix(WARM, color, Math.min(1, t)), 1.7 - t * 0.6, 0.004);
     }
   }
-  world.solid.add(x, 0.2, z, 0.5, 0.4, 0.5, rgb(0x4a4038));
+  const profile = [
+    [0.42, 0],
+    [0.42, 0.1],
+    [0.2, 0.32],
+    [0, 0.34]
+  ] as const;
+  world.mesh.lathe([x, 0, z], profile, 20, rgb(0x6a5f56), { pattern: PATTERN.brushed, gloss: 0.5, metal: 0.8 });
 };
 
 export const addFountains = (world: World) => {

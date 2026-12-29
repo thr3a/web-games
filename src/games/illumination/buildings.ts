@@ -1,12 +1,9 @@
 import { type Rgb, rgb } from './boxes';
-import { cellAt, type Grid, type Kind } from './grid';
-import { type Facing, PLAN } from './plan';
+import { addFlagship, addStationHall, type Face, facesOf, isOnBoulevard, type Lot, QUIET } from './facades';
+import { cellAt, type Grid } from './grid';
+import { PLAN } from './plan';
+import { createRandom } from './random';
 import type { World } from './world';
-
-type Lot = { x0: number; z0: number; x1: number; z1: number; kind: Kind; roof: number };
-
-/** 建物の一面。u は壁に沿った位置、out は壁から外への距離 */
-type Face = { facing: Facing; length: number; at: (u: number, out: number) => [number, number] };
 
 /** 道に面した列だけでなく、回廊から見下ろす街区の内側まで埋める */
 const REACH = 34;
@@ -15,15 +12,6 @@ const FLOOR = 3.2;
 const WALLS = [0x8f8a86, 0xa39a8c, 0x6f747c, 0x7d6f64, 0xb0aaa2, 0x59606b].map((hex) => rgb(hex));
 const GLASS = rgb(0x1b2536);
 const FRAME = rgb(0x23262d);
-/** 光そのものを主役にするため、面する建物に店を置かず、窓明かりも減らす場所 */
-const QUIET: ReadonlySet<Kind> = new Set<Kind>(['tunnel', 'court', 'garden', 'snow']);
-
-const facesOf = ({ x0, z0, x1, z1 }: Pick<Lot, 'x0' | 'z0' | 'x1' | 'z1'>): Face[] => [
-  { facing: [1, 0], length: z1 - z0, at: (u, out) => [x1 + out, z0 + u] },
-  { facing: [-1, 0], length: z1 - z0, at: (u, out) => [x0 - out, z0 + u] },
-  { facing: [0, 1], length: x1 - x0, at: (u, out) => [x0 + u, z1 + out] },
-  { facing: [0, -1], length: x1 - x0, at: (u, out) => [x0 + u, z0 - out] }
-];
 
 /** 道から何マス離れているかと、一番近い道の種類・高さを調べる */
 const surveyRoads = (grid: Grid) => {
@@ -195,43 +183,6 @@ const addGroundFloor = (world: World, face: Face) => {
   }
 };
 
-const addStation = (world: World) => {
-  const { station } = PLAN;
-  const { grid, solid } = world;
-  const { x0, z0, x1, z1, facing } = station;
-  const front = facesOf(station).find((face) => face.facing[0] === facing[0] && face.facing[1] === facing[1]);
-  if (!front) return;
-  const [fx, fz] = front.at(front.length / 2, 0.5);
-  const cell = cellAt(grid, fx, fz);
-  const ground = cell < 0 ? 0 : grid.height[cell];
-  const height = 9;
-  solid.add((x0 + x1) / 2, ground + height / 2 - 1, (z0 + z1) / 2, x1 - x0, height + 2, z1 - z0, rgb(0x8f5a48));
-  solid.add((x0 + x1) / 2, ground + height + 0.3, (z0 + z1) / 2, x1 - x0 + 0.8, 0.6, z1 - z0 + 0.8, rgb(0x3b4048));
-
-  const put = painter(world, front);
-  const middle = front.length / 2;
-  const bays = Math.floor(front.length / 4);
-  for (let i = 0; i < bays; i++) {
-    const u = (front.length / bays) * (i + 0.5);
-    put(u, ground + 1.8, 0.05, 2.8, 3.2, 0.1, rgb(0xffe2b4, 0.36), true);
-    put(u, ground + 1.8, 0.12, 0.1, 3.2, 0.06, FRAME);
-    put(u, ground + 6.6, 0.05, 2.2, 2.2, 0.1, rgb(0xffd9a0, 0.35), true);
-    lightUp(world, front, u, ground + 2, rgb(0xffdca8), 0.9);
-  }
-  put(middle, ground + 3.9, 1.2, front.length * 0.7, 0.3, 2.4, rgb(0x3b4048));
-  const [sx, sz] = front.at(middle, 2.45);
-  put(middle, ground + 4.7, 2.2, 9, 1.5, 0.4, rgb(0x20242c));
-  world.signs.add(
-    { text: '灯ヶ丘駅', background: '#f3f1ea', color: '#1c3557' },
-    sx,
-    ground + 4.7,
-    sz,
-    8.6,
-    1.3,
-    front.facing
-  );
-};
-
 export const addBuildings = (world: World) => {
   const { grid, solid, random } = world;
   const { station } = PLAN;
@@ -242,8 +193,14 @@ export const addBuildings = (world: World) => {
     }
   }
   const lots = divideLots(world);
+  const flagships = createRandom(PLAN.seed + 70);
+  let index = 0;
   for (const lot of lots) {
     const wall = random.pick(WALLS);
+    if (isOnBoulevard(grid, lot)) {
+      addFlagship(world, flagships, lot, index++);
+      continue;
+    }
     const x = (lot.x0 + lot.x1) / 2;
     const z = (lot.z0 + lot.z1) / 2;
     const width = lot.x1 - lot.x0;
@@ -258,7 +215,7 @@ export const addBuildings = (world: World) => {
       addWindows(world, lot, face);
     }
   }
-  addStation(world);
+  addStationHall(world, flagships, station);
 };
 
 /** 街の外側に見える、遠くのビル群と赤い航空障害灯 */

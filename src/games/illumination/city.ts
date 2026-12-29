@@ -1,11 +1,26 @@
+import { Box3, Vector3 } from 'three';
 import { addBridges } from './bridges';
 import { addBuildings, addSkyline } from './buildings';
 import { createCrowd } from './crowd';
 import { createGrid, eachCell, type Grid } from './grid';
 import { addIlluminations } from './illuminations';
 import { DECK, PLAN } from './plan';
-import { addGround, createWorld, finishWorld, type Stage } from './stage';
+import { addGround, createWorld, finishWorld, type PolishedArea, type ProbeSpot, type Stage } from './stage';
 import { addWonders } from './wonders';
+
+/** 駅前と並木道の石畳。並木の下だけ、小さな敷石に替える */
+const POLISHED: readonly PolishedArea[] = [
+  { x0: -150, z0: -30, x1: -118, z1: 30, paving: 0 },
+  { x0: -118, z0: -12, x1: -30, z1: -3.6, paving: 1 },
+  { x0: -118, z0: -3.6, x1: -30, z1: 3.6, paving: 0 },
+  { x0: -118, z0: 3.6, x1: -30, z1: 12, paving: 1 }
+];
+
+/** 並木道の真ん中から見た景色を、通りの建物に映す */
+const AVENUE_PROBE: ProbeSpot = {
+  at: new Vector3(-88.5, 3.4, 0),
+  box: new Box3(new Vector3(-150, -0.1, -12), new Vector3(-30, 13, 12))
+};
 
 const layTerrain = (grid: Grid) => {
   for (const area of PLAN.areas) {
@@ -26,14 +41,14 @@ export const createCity = (): Stage => {
   const grid = createGrid();
   layTerrain(grid);
   const world = createWorld(grid, PLAN.seed);
-  addGround(world);
+  addGround(world, POLISHED);
   addBuildings(world);
   addBridges(world);
   addIlluminations(world);
   addWonders(world);
   addSkyline(world);
 
-  const { group, actorMaterial, dispose } = finishWorld(world);
+  const { group, actorMaterial, tick, prepare, beforeRender, dispose } = finishWorld(world, POLISHED, AVENUE_PROBE);
   const crowd = createCrowd(grid, actorMaterial);
   group.add(crowd.mesh);
   return {
@@ -41,7 +56,12 @@ export const createCity = (): Stage => {
     grid,
     actorMaterial,
     start: PLAN.start,
-    update: crowd.update,
+    update: (delta, playerX, playerZ, eye) => {
+      tick(delta);
+      crowd.update(delta, playerX, playerZ, eye);
+    },
+    prepare,
+    beforeRender,
     dispose: () => {
       crowd.dispose();
       dispose();
