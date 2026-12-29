@@ -18,7 +18,5 @@ export const PARTY: readonly Rgb[] = [
 ];
 
 export const BARK = rgb(0x5a4636);
-export const LEAF = rgb(0x1f5a34);
-export const LEAF_LIGHT = rgb(0x2b7042);
 export const METAL = rgb(0x3a3f4a);
 export const WOOD = rgb(0x8a5a34);

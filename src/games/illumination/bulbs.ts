@@ -30,7 +30,7 @@ export type BulbBatch = {
 /** これより遠い区画は、電球を間引き始める */
 export const THIN_DISTANCE = 70;
 /** 一番遠い区画でも残す割合 */
-export const THIN_FLOOR = 0.35;
+export const THIN_FLOOR = 0.25;
 
 type Chunk = { spots: number[]; tints: number[]; blinks: number[] };
 

@@ -120,7 +120,7 @@ const nodes: Record<string, Node> = {
   t1: { x: 4, z: 88, r: 3 },
   t2: { x: -60, z: 88, r: 4 },
   t3: { x: -114, z: 88, r: 4 },
-  sw: { x: -130, z: 90, r: 2 },
+  sw: { x: -130, z: 93, r: 1.5 },
   sw2: { x: -130, z: 34, r: 2 },
   // 光の大聖堂
   c1: { x: -33, z: -38, r: 2.5 },
@@ -322,7 +322,9 @@ export const PLAN = {
   /** 通りをまたぐ電球の列 */
   garlands: [
     ...range(-70, -53, 4).map((z) => ({ from: [-6, z], to: [14, z + 2] })),
-    ...range(52, 70, 4).map((z) => ({ from: [56, z], to: [74, z + 2] }))
+    ...range(52, 70, 4).map((z) => ({ from: [56, z], to: [74, z + 2] })),
+    // ランタンの下の、駅の北へ続く通り
+    ...range(-98, -36, 7).map((z) => ({ from: [-142, z], to: [-118, z + 3] }))
   ],
   maxBuildingHeight: 11,
   start: { x: -134, z: 0, yaw: 0 },

@@ -28,7 +28,8 @@ export const createSurroundings = (): Surroundings => ({
   boxMax: { value: new Vector3(1, 1, 1) }
 });
 
-const vertexShader = /* glsl */ `
+const createVertexShader = (move = '') => /* glsl */ `
+  uniform float time;
   attribute vec3 tone;
   attribute vec4 extra;
   varying vec3 vWorld;
@@ -37,12 +38,21 @@ const vertexShader = /* glsl */ `
   varying vec4 vExtra;
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.0);
+    ${move}
     vWorld = world.xyz;
     vNormal = normal;
     vTone = tone;
     vExtra = extra;
     gl_Position = projectionMatrix * viewMatrix * world;
   }
+`;
+
+const driftChunk = /* glsl */ `
+    if (extra.x > 11.5) {
+      // ランタンは、それぞれの調子でゆっくり漂う
+      world.y += sin(time * 0.24 + extra.y * 6.28) * 1.3;
+      world.x += sin(time * 0.13 + extra.y * 40.0) * 0.9;
+    }
 `;
 
 const varyingChunk = /* glsl */ `
@@ -123,11 +133,17 @@ const lightUniforms = (grid: Grid, light: Texture, show: Show) => ({
   fogDensity: { value: FOG_DENSITY }
 });
 
-/** 石・木の皮・金属の材質 */
-export const createSurfaceMaterial = (grid: Grid, light: Texture, around: Surroundings, show: Show) =>
+/** 石・木の皮・金属などの材質 */
+export const createSurfaceMaterial = (
+  grid: Grid,
+  light: Texture,
+  around: Surroundings,
+  show: Show,
+  time: { value: number }
+) =>
   new ShaderMaterial({
-    uniforms: { ...lightUniforms(grid, light, show), ...around },
-    vertexShader,
+    uniforms: { ...lightUniforms(grid, light, show), ...around, time },
+    vertexShader: createVertexShader(driftChunk),
     fragmentShader: /* glsl */ `
       ${varyingChunk}
       ${fogChunk}
@@ -141,7 +157,7 @@ export const createSurfaceMaterial = (grid: Grid, light: Texture, around: Surrou
         float pattern = floor(vExtra.x + 0.5);
         float gloss = vExtra.y;
         float metal = vExtra.z;
-        if (pattern == 5.0) {
+        if (pattern == 5.0 || pattern == 12.0) {
           // 紙のランタン。下の炎に近いほど明るい
           float flame = mix(1.0, 0.3, smoothstep(0.0, 1.0, vExtra.w));
           float rim = 0.65 + 0.35 * abs(dot(n, view));
@@ -253,7 +269,7 @@ export const createSurfaceMaterial = (grid: Grid, light: Texture, around: Surrou
 export const createGlassMaterial = (around: Surroundings) =>
   new ShaderMaterial({
     uniforms: { ...around, fogTint: { value: FOG_COLOR }, fogDensity: { value: FOG_DENSITY } },
-    vertexShader,
+    vertexShader: createVertexShader(),
     fragmentShader: /* glsl */ `
       ${varyingChunk}
       ${fogChunk}
@@ -359,7 +375,7 @@ export const createFloorMaterial = (grid: Grid, light: Texture, mirror: FloorMir
       mirrorWide: mirror.wide,
       mirrorMatrix: mirror.matrix
     },
-    vertexShader,
+    vertexShader: createVertexShader(),
     fragmentShader: /* glsl */ `
       uniform sampler2D mirrorSharp;
       uniform sampler2D mirrorWide;

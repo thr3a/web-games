@@ -173,6 +173,7 @@ export const finishWorld = (world: World, probeSpots: readonly ProbeSpot[] = [],
   const actorMaterial = createSolidMaterial(grid, lightMap, 0, show);
   const glowMaterial = createGlowMaterial();
   const bulbMaterial = createBulbMaterial(show);
+  const { time } = bulbMaterial.uniforms;
   const area = world.mesh.floorArea();
   const reflection = createFloorReflection(area);
   const probes = probeSpots.map(({ at, box, size }) => {
@@ -180,10 +181,9 @@ export const finishWorld = (world: World, probeSpots: readonly ProbeSpot[] = [],
     return { around, probe: createProbe(around, at, box, size) };
   });
   const views = probes.length > 0 ? probes.map(({ around }) => around) : [createSurroundings()];
-  const surfaceMaterials = views.map((around) => createSurfaceMaterial(grid, lightMap, around, show));
+  const surfaceMaterials = views.map((around) => createSurfaceMaterial(grid, lightMap, around, show, time));
   const glassMaterials = views.map(createGlassMaterial);
   const floorMaterial = createFloorMaterial(grid, lightMap, reflection.mirror, show);
-  const { time } = bulbMaterial.uniforms;
   const waterMaterial = createWaterMaterial(grid, lightMap, reflection.mirror, time);
   const veilMaterial = createVeilMaterial(time);
   const bulbs = world.bulbs.build(bulbMaterial);

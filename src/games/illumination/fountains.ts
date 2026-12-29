@@ -26,7 +26,7 @@ export const addFountain = (world: World, x: number, z: number, size: number, co
       const pz = z + Math.sin(angle) * speed * t;
       // 火花が根元から吹き上がって落ちるように、光を先へ流す
       const blink = [beat - t * 4.5, 2.6, 0.62] as const;
-      bulb(world, px, y, pz, 0.058, mix(WARM, color, Math.min(1, t)), 2.2 - t * 0.7, 0.0034, blink, act);
+      bulb(world, px, y, pz, 0.058, mix(WARM, color, Math.min(1, t)), 2.2 - t * 0.7, 0.0019, blink, act);
     }
   }
   const profile = [

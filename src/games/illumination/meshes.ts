@@ -18,7 +18,9 @@ export const PATTERN = {
   /** モミの葉。gloss は、枝の中の明かりが届く割合 */
   fir: 10,
   /** 草地。gloss は、土の小道に変わる割合 */
-  grass: 11
+  grass: 11,
+  /** 空をゆっくり漂うランタン。gloss は、動きをばらけさせる 0〜1 の値 */
+  drifting: 12
 } as const;
 
 /** 質感。gloss は映り込みの鋭さ、metal は金属らしさ（どちらも 0〜1） */
@@ -41,6 +43,8 @@ export type MeshBatch = {
   tube: (points: readonly Vector3[], radii: readonly number[], sides: number, color: Rgb, finish: Finish) => void;
   /** 表だけが見える四角い面。corners は、表から見て反時計回り */
   quad: (corners: readonly [Vector3, Vector3, Vector3, Vector3], color: Rgb, finish: Finish) => void;
+  /** なめらかな球 */
+  ball: (at: Spot3, radius: number, sides: number, color: Rgb, finish: Finish) => void;
   /** 起伏のある地面。pathAt は 0〜1 で、小道の土がのぞく割合 */
   terrain: (
     x0: number,
@@ -227,6 +231,29 @@ export const createMeshBatch = (zoneAt: (x: number, z: number) => number = () =>
         vertex(buffers, x, y, z, normal.x, normal.y, normal.z, color, extra);
       }
       buffers.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+    },
+    ball: ([x, y, z], radius, sides, color, finish) => {
+      const buffers = open('surface', x, z);
+      const start = buffers.positions.length / 3;
+      const extra = [finish.pattern, finish.gloss, finish.metal, 0] as const;
+      const rows = Math.round(sides / 2);
+      for (let row = 0; row <= rows; row++) {
+        const tilt = (row / rows) * Math.PI;
+        for (let i = 0; i <= sides; i++) {
+          const angle = (i / sides) * Math.PI * 2;
+          const nx = Math.sin(tilt) * Math.cos(angle);
+          const ny = -Math.cos(tilt);
+          const nz = Math.sin(tilt) * Math.sin(angle);
+          vertex(buffers, x + nx * radius, y + ny * radius, z + nz * radius, nx, ny, nz, color, extra);
+        }
+      }
+      for (let row = 0; row < rows; row++) {
+        for (let i = 0; i < sides; i++) {
+          const a = start + row * (sides + 1) + i;
+          const b = a + sides + 1;
+          buffers.indices.push(a, b, a + 1, a + 1, b, b + 1);
+        }
+      }
     },
     terrain: (x0, z0, x1, z1, step, heightAt, pathAt, color) => {
       const buffers = open('surface', (x0 + x1) / 2, (z0 + z1) / 2);
