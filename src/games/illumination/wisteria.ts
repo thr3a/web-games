@@ -4,20 +4,22 @@ import { block } from './grid';
 import { type Finish, PATTERN } from './meshes';
 import { PALE_PINK, SNOW } from './palette';
 import { PLAN } from './plan';
+import { pathTo, pathToFloor } from './pulse';
 import { createRandom, type Random } from './random';
 import { floorBulb, mix, TAU } from './shapes';
+import { ACT } from './show';
 import { bulb, type World } from './world';
 
-const VIOLET: Rgb = [0.3, 0.04, 1];
-const LILAC: Rgb = [0.62, 0.3, 1];
-const ORCHID = rgb(0xff62d8);
-const TRUNK = rgb(0x6a5546);
-const BAMBOO = rgb(0x6b5a3c);
+export const VIOLET: Rgb = [0.3, 0.04, 1];
+export const LILAC: Rgb = [0.62, 0.3, 1];
+export const ORCHID = rgb(0xff62d8);
+export const TRUNK = rgb(0x6a5546);
+export const BAMBOO = rgb(0x6b5a3c);
 const BARK_FINISH: Finish = { pattern: PATTERN.bark, gloss: 0, metal: 0 };
 const { x: CX, z: CZ, rx: RX, rz: RZ, openings } = PLAN.wisteria;
 
 /** 中央が高く、縁へ向かって垂れる棚の高さ。dx・dz は幹からの距離 */
-const canopy = (dx: number, dz: number) => 11 - Math.min(1, Math.hypot(dx / RX, dz / RZ)) ** 2 * 4.6;
+export const canopy = (dx: number, dz: number) => 11 - Math.min(1, Math.hypot(dx / RX, dz / RZ)) ** 2 * 4.6;
 
 /** 棚の上の点。t は幹から縁までの割合 */
 const overhead = (angle: number, t: number, lift: number) => {
@@ -25,6 +27,9 @@ const overhead = (angle: number, t: number, lift: number) => {
   const dz = Math.sin(angle) * RZ * t;
   return new Vector3(CX + dx, canopy(dx, dz) + lift, CZ + dz);
 };
+
+/** 波が届くまでの道のりだけを渡す。明るさの変わり方は波の側で決める */
+const pulse = (path: number) => [path, 0, 0] as const;
 
 const addTrunk = (world: World, random: Random) => {
   const { mesh } = world;
@@ -53,7 +58,9 @@ const addTrunk = (world: World, random: Random) => {
       const angle = y * 7 + phase;
       const r = thick * (1.15 - y * 0.055) + 0.03;
       const color = random.chance(0.3) ? SNOW : LILAC;
-      bulb(world, point.x + Math.cos(angle) * r, y, point.z + Math.sin(angle) * r, 0.05, color, 1.7, 0.006);
+      const x = point.x + Math.cos(angle) * r;
+      const z = point.z + Math.sin(angle) * r;
+      bulb(world, x, y, z, 0.05, color, 1.7, 0.006, pulse(pathTo(x - CX, y, z - CZ)), ACT.pulse);
     }
   }
   // 棚の上に広がる枝
@@ -70,6 +77,16 @@ const addTrunk = (world: World, random: Random) => {
       TRUNK,
       BARK_FINISH
     );
+    // 幹から花房へ光が渡る道筋が見えるよう、枝の下側に電球を沿わせる
+    for (let k = 0; k < points.length - 1; k++) {
+      const steps = Math.ceil(points[k].distanceTo(points[k + 1]) / 0.12);
+      for (let step = 0; step < steps; step++) {
+        const along = step / steps;
+        const { x, y, z } = points[k].clone().lerp(points[k + 1], along);
+        const under = y - 0.24 * (1.1 - (k + along) / 9) - 0.06;
+        bulb(world, x, under, z, 0.05, LILAC, 1.7, 0.004, pulse(pathTo(x - CX, y, z - CZ)), ACT.pulse);
+      }
+    }
   }
 };
 
@@ -119,7 +136,6 @@ const addTrellis = ({ mesh, grid }: World) => {
 /** 先細りに垂れる花房。付け根が濃く、先へ行くほど白い */
 const addCluster = (world: World, random: Random, x: number, z: number, top: number, length: number, main: Rgb) => {
   const count = Math.round(length * 23);
-  const beat = random.range(0, TAU);
   // 風に吹かれたように、房ごとに少しだけ傾ける
   const leanX = random.range(-0.1, 0.1);
   const leanZ = random.range(-0.1, 0.1);
@@ -131,13 +147,12 @@ const addCluster = (world: World, random: Random, x: number, z: number, top: num
     const px = x + Math.cos(angle) * radius + leanX * t * length;
     const pz = z + Math.sin(angle) * radius + leanZ * t * length;
     const y = top - t * length + random.range(-0.04, 0.04);
-    // 光が、付け根から花の先へしたたり落ちる
-    const blink = [beat - t * 3.6, 0.9, 0.42] as const;
-    bulb(world, px, y, pz, random.range(0.066, 0.088), color, 1.75 - t * 0.3, 0.0045, blink);
+    const path = pathTo(x - CX, top, z - CZ, t * length);
+    bulb(world, px, y, pz, random.range(0.066, 0.088), color, 1.75 - t * 0.3, 0.0045, pulse(path), ACT.pulse);
   }
 };
 
-/** 一本の古木から、天井いっぱいに花房が垂れる大藤棚 */
+/** 一本の古木から、天井いっぱいに花房が垂れる大藤棚。光の波が根元から枝、花の先へと静かに渡る */
 export const addWisteria = (world: World) => {
   const random = createRandom(PLAN.seed + 160);
   addTrunk(world, random);
@@ -163,6 +178,8 @@ export const addWisteria = (world: World) => {
     const out = Math.sqrt(random.next()) * 1.12;
     const angle = random.range(0, TAU);
     const color = random.chance(0.3) ? PALE_PINK : random.chance(0.5) ? LILAC : VIOLET;
-    floorBulb(world, CX + Math.cos(angle) * RX * out, CZ + Math.sin(angle) * RZ * out, 0.042, color, 1.5, 0.005);
+    const dx = Math.cos(angle) * RX * out;
+    const dz = Math.sin(angle) * RZ * out;
+    floorBulb(world, CX + dx, CZ + dz, 0.042, color, 1.5, 0.005, ACT.pulse, pulse(pathToFloor(dx, dz)));
   }
 };

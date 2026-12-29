@@ -2,7 +2,16 @@ import { Vector3, Vector4 } from 'three';
 import { PLAN } from './plan';
 
 /** ショーでの電球の役割。0 はショーに加わらない */
-export const ACT = { none: 0, floor: 1, tree: 2, whale: 3, square: 4 } as const;
+export const ACT = {
+  none: 0,
+  floor: 1,
+  tree: 2,
+  square: 3,
+  /** 青いトンネルの渦に合わせて光る。ショーには加わらない */
+  swirl: 4,
+  /** 大藤棚の、幹から花の先へ渡る波に合わせて光る。ショーには加わらない */
+  pulse: 5
+} as const;
 export type Act = (typeof ACT)[keyof typeof ACT];
 
 /** 最初の開演までの秒数と、開演から次の開演までの秒数 */
@@ -30,6 +39,8 @@ export type Show = {
     hush: { value: Vector3 };
     /** ショーに合わせて明るさを変える範囲 */
     hushArea: { value: Vector4 };
+    /** 青いトンネルの渦と、大藤棚の波を進める時計。どちらもない場所では負 */
+    clock: { value: number };
   };
   update: (time: number) => void;
 };
@@ -39,9 +50,11 @@ export const createShow = (): Show => {
   const { x0, z0, x1, z1 } = PLAN.square;
   const show = { value: -1 };
   const hush = { value: new Vector3(1, 1, 1) };
+  const clock = { value: -1 };
   return {
-    uniforms: { show, hush, hushArea: { value: new Vector4(x0, z0, x1, z1) } },
+    uniforms: { show, hush, hushArea: { value: new Vector4(x0, z0, x1, z1) }, clock },
     update: (time) => {
+      clock.value = time;
       const since = time < FIRST ? -1 : (time - FIRST) % EVERY;
       show.value = since > LENGTH ? -1 : since;
       if (show.value < 0) {
@@ -83,7 +96,7 @@ export const performChunk = /* glsl */ `
     return exp(-(distance * distance) / (width * width));
   }
   vec3 perform(vec3 color, vec3 spot, float act, float seed) {
-    if (show < 0.0 || act < 0.5) return color;
+    if (show < 0.0 || act < 0.5 || act > 3.5) return color;
     vec2 away = spot.xz - vec2(${x.toFixed(1)}, ${z.toFixed(1)});
     float radius = length(away);
     float angle = atan(away.y, away.x);
@@ -110,15 +123,6 @@ export const performChunk = /* glsl */ `
       float turn = angle / 6.28318;
       vec3 spiral = rainbow(turn + spot.y * 0.03 - show * 0.16) * level * (0.5 + 1.0 * pow(0.5 + 0.5 * sin(6.28318 * (turn * 2.0 + spot.y * 0.06 - show * 0.3)), 2.0));
       lit = mix(lit, spiral + color * sparkle, finale);
-    } else if (act < 3.5) {
-      // クジラは、頭から尾、そして航跡へと色が流れる
-      float along = fract((angle + ${(Math.PI / 2 + 0.75).toFixed(4)}) / 6.28318);
-      float front = (show - 28.0) * 0.1;
-      float on = 1.0 - smoothstep(front - 0.05, front, along);
-      vec3 flow = mix(vec3(0.1, 0.5, 1.0), vec3(0.75, 0.16, 1.0), 0.5 + 0.5 * sin(along * 26.0 - show * 1.3));
-      lit += flow * level * on * 1.2 + vec3(0.8, 0.9, 1.0) * level * bell(along - front, 0.012) * 1.6;
-      vec3 party = rainbow(along * 2.2 - show * 0.2) * level * 1.3;
-      lit = mix(lit, party, finale);
     } else {
       // 回廊や軒の明かりは最後まで控え、締めくくりで一斉に灯る
       lit = mix(color * 0.1 + color * sparkle * 0.5 * step(28.0, show), color * (0.8 + 0.8 * sparkle), finale);

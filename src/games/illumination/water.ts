@@ -17,13 +17,10 @@ export const createWaterMaterial = (grid: Grid, light: Texture, mirror: FloorMir
       fogDensity: { value: FOG_DENSITY }
     },
     vertexShader: /* glsl */ `
-      attribute vec4 extra;
       varying vec3 vWorld;
-      varying float vRough;
       void main() {
         vec4 world = modelMatrix * vec4(position, 1.0);
         vWorld = world.xyz;
-        vRough = extra.x;
         gl_Position = projectionMatrix * viewMatrix * world;
       }
     `,
@@ -35,7 +32,6 @@ export const createWaterMaterial = (grid: Grid, light: Texture, mirror: FloorMir
       uniform mat4 mirrorMatrix;
       uniform float time;
       varying vec3 vWorld;
-      varying float vRough;
       ${fogChunk}
       vec2 hash2(vec2 p) {
         vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.103, 0.0973));
@@ -79,12 +75,11 @@ export const createWaterMaterial = (grid: Grid, light: Texture, mirror: FloorMir
         float distanceToEye = length(eye);
         vec3 view = eye / distanceToEye;
         vec2 at = vWorld.xz;
-        // 滝から離れる西へ、大小のさざ波が流れる
+        // 西へ、大小のさざ波が流れる
         vec2 drift = vec2(time * 0.45, 0.0);
         vec2 slope = swell((at + drift) * vec2(0.5, 0.8)).yz * 0.05;
         slope += swell((at + drift * 1.5 + vec2(0.0, time * 0.12)) * 1.7).yz * 0.045;
         slope += swell((at + drift * 2.0 - vec2(0.0, time * 0.2)) * 5.0).yz * 0.03 * (1.0 - smoothstep(12.0, 45.0, distanceToEye));
-        slope *= 1.0 + vRough * 2.6;
         vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
         float facing = clamp(-dot(view, n), 0.0, 1.0);
 
@@ -102,9 +97,6 @@ export const createWaterMaterial = (grid: Grid, light: Texture, mirror: FloorMir
         vec3 shine = mix(texture2D(mirrorSharp, spot).rgb, texture2D(mirrorWide, spot).rgb, 0.35);
         float fresnel = 0.04 + 0.8 * pow(1.0 - facing, 4.5);
         color = color * (1.0 - fresnel * 0.6) + shine * fresnel * 1.15;
-        // 滝つぼの近くは、泡立って白く光る
-        float foam = swell((at + drift * 3.0) * 2.4).x * swell((at - drift) * 6.0).x;
-        color += vec3(0.35, 0.6, 1.0) * smoothstep(0.28, 0.6, foam) * vRough * 0.55;
         gl_FragColor = vec4(applyFog(color, distanceToEye), 1.0);
       }
     `
