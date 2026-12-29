@@ -23,11 +23,7 @@ const HANDLED = new Set([
   'ShiftRight'
 ]);
 
-export const createControls = (
-  canvas: HTMLCanvasElement,
-  canLock: () => boolean,
-  onLockChange: (isLocked: boolean) => void
-): Controls => {
+export const createControls = (canvas: HTMLCanvasElement, onLockChange: (isLocked: boolean) => void): Controls => {
   const pressed = new Set<string>();
   let mouseX = 0;
   let mouseY = 0;
@@ -50,7 +46,7 @@ export const createControls = (
     mouseY += event.movementY;
   };
   const onClick = () => {
-    if (isLocked() || !canLock()) return;
+    if (isLocked()) return;
     // Esc 直後の再ロックはブラウザに断られることがある。もう一度クリックすれば済むので無視する
     Promise.resolve(canvas.requestPointerLock()).catch(() => undefined);
   };

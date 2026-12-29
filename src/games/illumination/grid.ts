@@ -1,5 +1,6 @@
 /** 歩ける場所の種類。床の色と、面する建物の見た目が変わる */
-export type Kind = 'station' | 'avenue' | 'plaza' | 'tunnel' | 'street' | 'alley';
+export type Kind =
+  'station' | 'avenue' | 'plaza' | 'tunnel' | 'street' | 'stairs' | 'river' | 'court' | 'garden' | 'snow';
 
 /** 1m四方のマス目で持つ街の地形。x は東、z は南がプラス */
 export type Grid = {
@@ -22,9 +23,7 @@ export type Grid = {
 const MAX_STEP = 0.6;
 const DECK_THICKNESS = 0.5;
 
-export const createGrid = (): Grid => {
-  const width = 160;
-  const depth = 110;
+export const createGrid = (width = 380, depth = 310): Grid => {
   const size = width * depth;
   return {
     width,

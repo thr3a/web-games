@@ -3,10 +3,10 @@ import type { Grid } from './grid';
 
 export const FOG_COLOR = new Color(0x0b1024);
 /** 電球が届かない所の、夜の青い明るさ */
-export const AMBIENT: readonly [number, number, number] = [0.095, 0.105, 0.175];
-export const FOG_DENSITY = 0.0065;
+const AMBIENT: readonly [number, number, number] = [0.095, 0.105, 0.175];
+export const FOG_DENSITY = 0.0036;
 /** 電球の見かけの大きさの下限（ラジアン） */
-export const MIN_ANGLE = 0.0019;
+const MIN_ANGLE = 0.0019;
 
 const fogChunk = /* glsl */ `
   uniform vec3 fogTint;
@@ -101,6 +101,49 @@ export const createGlowMaterial = () =>
       ${fogChunk}
       void main() {
         gl_FragColor = vec4(applyFog(vColor, distance(cameraPosition, vWorld)), 1.0);
+      }
+    `
+  });
+
+/** 電球の材質。常にカメラを向く四角を、近くでは丸く抜いて描く */
+export const createBulbMaterial = () =>
+  new ShaderMaterial({
+    uniforms: {
+      minAngle: { value: MIN_ANGLE },
+      fogTint: { value: FOG_COLOR },
+      fogDensity: { value: FOG_DENSITY * 0.7 }
+    },
+    vertexShader: /* glsl */ `
+      uniform float minAngle;
+      attribute vec4 spot;
+      attribute vec3 tint;
+      varying vec3 vTint;
+      varying vec2 vCorner;
+      varying float vDistance;
+      varying float vCut;
+      void main() {
+        vec3 toEye = cameraPosition - spot.xyz;
+        vDistance = length(toEye);
+        float size = max(spot.w * 1.15, vDistance * minAngle);
+        // 壁や葉に埋もれないよう、少しだけ手前に出す
+        vec4 view = viewMatrix * vec4(spot.xyz + toEye / vDistance * spot.w * 0.5, 1.0);
+        view.xy += position.xy * size;
+        // 大きく描いた分だけ暗くして、遠くの光の塊が白く飛ぶのを防ぐ
+        vTint = tint * pow(spot.w * 1.15 / size, 0.7);
+        vCorner = position.xy;
+        vCut = size / vDistance > 0.004 ? 0.25 : 1.0;
+        gl_Position = projectionMatrix * view;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vTint;
+      varying vec2 vCorner;
+      varying float vDistance;
+      varying float vCut;
+      ${fogChunk}
+      void main() {
+        if (dot(vCorner, vCorner) > vCut) discard;
+        gl_FragColor = vec4(applyFog(vTint, vDistance), 1.0);
       }
     `
   });

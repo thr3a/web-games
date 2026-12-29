@@ -1,17 +1,7 @@
-import {
-  CanvasTexture,
-  Group,
-  LinearFilter,
-  Mesh,
-  MeshBasicMaterial,
-  PlaneGeometry,
-  Sprite,
-  SpriteMaterial,
-  SRGBColorSpace
-} from 'three';
-import type { Facing } from './plans';
+import { CanvasTexture, Group, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
+import type { Facing } from './plan';
 
-type SignLook = { text: string; background: string; color: string; vertical?: boolean };
+type SignLook = { text: string; background: string; color: string };
 
 export type SignBoard = {
   group: Group;
@@ -39,16 +29,6 @@ const drawSign = (look: SignLook, ratio: number) => {
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   const letters = [...look.text];
-  if (look.vertical) {
-    const step = (canvas.height * 0.92) / letters.length;
-    context.font = `bold ${Math.min(step * 0.92, canvas.width * 0.8)}px ${FONT}`;
-    letters.forEach((letter, index) => {
-      // 縦書きでは長音記号も縦になる
-      const upright = letter === 'ー' ? '｜' : letter;
-      context.fillText(upright, canvas.width / 2, canvas.height * 0.04 + step * (index + 0.5));
-    });
-    return texture;
-  }
   const size = Math.min(canvas.height * 0.68, (canvas.width * 0.9) / letters.length);
   context.font = `bold ${size}px ${FONT}`;
   context.fillText(look.text, canvas.width / 2, canvas.height * 0.54);
@@ -80,26 +60,6 @@ export const createSignBoard = (): SignBoard => {
         material.map?.dispose();
         material.dispose();
       }
-    }
-  };
-};
-
-/** 上から見たときだけ出す地名ラベル */
-export const createLabel = (text: string, height: number, background: string) => {
-  const ratio = [...text].length * 0.78 + 0.7;
-  const material = new SpriteMaterial({
-    map: drawSign({ text, background, color: '#ffffff' }, ratio),
-    depthTest: false,
-    fog: false
-  });
-  const sprite = new Sprite(material);
-  sprite.scale.set(height * ratio, height, 1);
-  sprite.renderOrder = 10;
-  return {
-    sprite,
-    dispose: () => {
-      material.map?.dispose();
-      material.dispose();
     }
   };
 };

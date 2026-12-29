@@ -1,0 +1,34 @@
+import { type Rgb, rgb } from './boxes';
+import { block } from './grid';
+import { GOLD, ICE, PARTY, WARM } from './palette';
+import { PLAN } from './plan';
+import { mix, TAU } from './shapes';
+import { bulb, type World } from './world';
+
+const COLORS: readonly Rgb[] = [GOLD, ICE, PARTY[4]];
+
+/** 火花が吹き上がって枝垂れた形のまま留まる、木のような光。size 1 で高さ約7m */
+export const addFountain = (world: World, x: number, z: number, size: number, color: Rgb) => {
+  const { random } = world;
+  // 小さいものほど火花を減らし、光の密度をそろえる
+  const sparks = Math.round(80 * size);
+  for (let spark = 0; spark < sparks; spark++) {
+    const angle = random.range(0, TAU);
+    const speed = random.range(0.5, 1.9) * size;
+    const rise = random.range(5.5, 9.5) * size;
+    for (let t = 0.04; t < 1.75; t += 0.07) {
+      const y = rise * (2 * t - t * t) * 0.75 + 0.2;
+      if (y < 0.1) break;
+      const px = x + Math.cos(angle) * speed * t;
+      bulb(world, px, y, z + Math.sin(angle) * speed * t, 0.09, mix(WARM, color, Math.min(1, t)), 1.7 - t * 0.6, 0.004);
+    }
+  }
+  world.solid.add(x, 0.2, z, 0.5, 0.4, 0.5, rgb(0x4a4038));
+};
+
+export const addFountains = (world: World) => {
+  for (const { x, z, size, color } of PLAN.fountains) {
+    addFountain(world, x, z, size, COLORS[color]);
+    block(world.grid, x - 0.4, z - 0.4, x + 0.4, z + 0.4);
+  }
+};

@@ -1,7 +1,7 @@
 import type { Material, Vector3 } from 'three';
 import { type Actor, createFigureMesh, passerbyParts } from './figures';
 import { cellAt, type Grid, nearestFloor } from './grid';
-import type { Plan } from './plans';
+import { PLAN } from './plan';
 import { createRandom } from './random';
 
 /** 一緒に歩くグループの1人。side は進行方向に対する横位置 */
@@ -20,7 +20,7 @@ type Walker = {
   speed: number;
 };
 
-const GROUPS = 38;
+const GROUPS = 145;
 /** 主人公とすれ違うときに空ける距離 */
 const PERSONAL_SPACE = 0.9;
 /** カメラから主人公までの視線として空けておく幅 */
@@ -31,10 +31,10 @@ const turnToward = (current: number, goal: number, amount: number) => {
   return current + difference * Math.min(1, amount);
 };
 
-export const createCrowd = (plan: Plan, grid: Grid, material: Material) => {
-  const random = createRandom(plan.seed + 500);
+export const createCrowd = (grid: Grid, material: Material) => {
+  const random = createRandom(PLAN.seed + 500);
   const links = new Map<string, string[]>();
-  for (const route of plan.routes) {
+  for (const route of PLAN.routes) {
     for (let i = 1; i < route.length; i++) {
       links.set(route[i - 1], [...(links.get(route[i - 1]) ?? []), route[i]]);
       links.set(route[i], [...(links.get(route[i]) ?? []), route[i - 1]]);
@@ -53,7 +53,7 @@ export const createCrowd = (plan: Plan, grid: Grid, material: Material) => {
   const aim = (walker: Walker, next: string) => {
     walker.from = walker.to;
     walker.to = next;
-    const node = plan.nodes[next];
+    const node = PLAN.nodes[next];
     walker.targetX = node.x + random.range(-node.r, node.r);
     walker.targetZ = node.z + random.range(-node.r, node.r);
   };
@@ -76,7 +76,7 @@ export const createCrowd = (plan: Plan, grid: Grid, material: Material) => {
               { actor: createActor(adult()), side: 0.55, back: 0 }
             ];
     const start = random.pick(names);
-    const node = plan.nodes[start];
+    const node = PLAN.nodes[start];
     const walker: Walker = {
       members,
       from: start,
@@ -96,7 +96,7 @@ export const createCrowd = (plan: Plan, grid: Grid, material: Material) => {
   const walkers = Array.from({ length: GROUPS }, createWalker);
 
   // 立ち止まって光を眺める人
-  for (const spot of plan.spots) {
+  for (const spot of PLAN.spots) {
     for (let i = 0; i < spot.count; i++) {
       const x = spot.x + random.range(-spot.rx, spot.rx);
       const z = spot.z + random.range(-spot.rz, spot.rz);
@@ -173,16 +173,14 @@ export const createCrowd = (plan: Plan, grid: Grid, material: Material) => {
     }
   };
 
-  const update = (delta: number, playerX: number, playerZ: number, eye?: Vector3) => {
+  const update = (delta: number, playerX: number, playerZ: number, eye: Vector3) => {
     for (const walker of walkers) {
       if (delta > 0) move(walker, delta);
       place(walker, delta, playerX, playerZ);
     }
-    if (eye) hideBlockers(playerX, playerZ, eye);
-    else for (const actor of actors) actor.isHidden = false;
+    hideBlockers(playerX, playerZ, eye);
     figures.update();
   };
-  update(0, plan.start.x, plan.start.z);
 
   return { mesh: figures.mesh, update, dispose: figures.dispose };
 };

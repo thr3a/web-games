@@ -1,19 +1,19 @@
 import type { BoxBatch, Rgb } from './boxes';
-import type { Grid } from './grid';
+import type { BulbBatch } from './bulbs';
+import { cellAt, type Grid } from './grid';
 import type { LightField } from './lightField';
-import type { Plan } from './plans';
 import type { Random } from './random';
 import type { SignBoard } from './signs';
 
 /** 街を組み立てる間、各パーツが共有する道具一式 */
 export type World = {
-  plan: Plan;
   grid: Grid;
   random: Random;
   /** 照らされる箱 */
   solid: BoxBatch;
   /** 自分で光る箱 */
   glow: BoxBatch;
+  bulbs: BulbBatch;
   light: LightField;
   signs: SignBoard;
 };
@@ -29,6 +29,23 @@ export const bulb = (
   strength: number,
   power: number
 ) => {
-  world.glow.add(x, y, z, size, size, size, [color[0] * strength, color[1] * strength, color[2] * strength]);
+  world.bulbs.add(x, y, z, size, color, strength);
   world.light.add(x, y, z, color, power);
+};
+
+export const groundAt = (world: World, x: number, z: number) => {
+  const cell = cellAt(world.grid, x, z);
+  return cell < 0 ? 0 : world.grid.height[cell];
+};
+
+/** 高い所の大きな光が、足元の広い範囲を染める明かり。電球は置かない */
+export const wash = (world: World, x: number, z: number, radius: number, color: Rgb, power: number) => {
+  const gap = 3;
+  for (let dx = -radius; dx <= radius; dx += gap) {
+    for (let dz = -radius; dz <= radius; dz += gap) {
+      const distance = Math.hypot(dx, dz);
+      if (distance > radius) continue;
+      world.light.add(x + dx, 3, z + dz, color, power * (1 - (distance / radius) * 0.7));
+    }
+  }
 };

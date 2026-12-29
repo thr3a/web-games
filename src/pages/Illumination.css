@@ -17,69 +17,6 @@
 	display: block;
 }
 
-.illumination__panel {
-	position: absolute;
-	top: 16px;
-	left: 16px;
-	width: 300px;
-	padding: 14px;
-	background: rgb(10 13 28 / 78%);
-	border-radius: 10px;
-}
-
-.illumination__panel p {
-	margin: 10px 0 0;
-}
-
-.illumination__panel .illumination__loop {
-	margin: 2px 0 12px;
-	color: #ffcf80;
-}
-
-.illumination__plans {
-	display: grid;
-	gap: 6px;
-}
-
-.illumination button {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	width: 100%;
-	padding: 7px 10px;
-	border: 1px solid transparent;
-	border-radius: 6px;
-	background: rgb(255 255 255 / 8%);
-	color: inherit;
-	font: inherit;
-	text-align: left;
-	cursor: pointer;
-}
-
-.illumination button:hover {
-	background: rgb(255 255 255 / 16%);
-}
-
-.illumination button:focus-visible {
-	outline: 2px solid #ffcf80;
-	outline-offset: 2px;
-}
-
-.illumination button[aria-pressed="true"] {
-	border-color: #ffae42;
-	background: rgb(255 174 66 / 20%);
-}
-
-.illumination kbd {
-	min-width: 22px;
-	padding: 0 5px;
-	border-radius: 4px;
-	background: rgb(255 255 255 / 14%);
-	font: inherit;
-	font-size: 12px;
-	text-align: center;
-}
-
 .illumination__help {
 	position: absolute;
 	bottom: 16px;

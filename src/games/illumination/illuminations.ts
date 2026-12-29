@@ -1,33 +1,23 @@
 import { Vector3 } from 'three';
 import { type Rgb, rgb } from './boxes';
-import { block, cellAt } from './grid';
-import type { Facing } from './plans';
-import { bulb, type World } from './world';
-
-const GOLD = rgb(0xffae42);
-const PALE_GOLD = rgb(0xffcf80);
-const BLUE: Rgb = [0.015, 0.11, 1];
-const ICE: Rgb = [0.12, 0.42, 1];
-const WARM = rgb(0xffd9a0);
-const PARTY: readonly Rgb[] = [
-  rgb(0xff3040),
-  rgb(0x2fe05a),
-  rgb(0x3d7dff),
-  rgb(0xffb62e),
-  rgb(0xff4fc0),
-  rgb(0x35e0e6)
-];
-
-const BARK = rgb(0x5a4636);
-const LEAF = rgb(0x1f5a34);
-const LEAF_LIGHT = rgb(0x2b7042);
-const METAL = rgb(0x3a3f4a);
-const WOOD = rgb(0x8a5a34);
-
-const groundAt = (world: World, x: number, z: number) => {
-  const cell = cellAt(world.grid, x, z);
-  return cell < 0 ? 0 : world.grid.height[cell];
-};
+import { block, eachCell } from './grid';
+import {
+  BARK,
+  BLUE,
+  GOLD,
+  ICE,
+  LEAF,
+  LEAF_LIGHT,
+  METAL,
+  PALE_GOLD,
+  PALE_PINK,
+  PARTY,
+  PINK,
+  WARM,
+  WOOD
+} from './palette';
+import { type Facing, PLAN } from './plan';
+import { bulb, groundAt, type World, wash } from './world';
 
 /** 2点の間にたるませた電球の列 */
 const string = (
@@ -47,8 +37,17 @@ const string = (
   }
 };
 
-/** 葉の落ちたケヤキに金の電球を巻いた並木 */
-const goldenTree = (world: World, x: number, z: number, height: number) => {
+/** 葉の落ちた木の枝に、電球を巻き付けた並木 */
+export const wrappedTree = (
+  world: World,
+  x: number,
+  z: number,
+  height: number,
+  main: Rgb,
+  accent: Rgb,
+  /** 電球の間隔 */
+  gap: number
+) => {
   const { random, solid, grid } = world;
   const base = groundAt(world, x, z);
   const cx = Math.floor(x) + 0.5;
@@ -87,7 +86,7 @@ const goldenTree = (world: World, x: number, z: number, height: number) => {
     ];
     for (const [from, to, thickness] of lines) {
       solid.stick(from, to, thickness, BARK);
-      const count = Math.round(from.distanceTo(to) / 0.24);
+      const count = Math.round(from.distanceTo(to) / gap);
       for (let k = 1; k <= count; k++) {
         const jitter = () => random.range(-0.1, 0.1);
         lamps.push(
@@ -100,13 +99,13 @@ const goldenTree = (world: World, x: number, z: number, height: number) => {
     }
   }
   for (const lamp of lamps) {
-    bulb(world, lamp.x, lamp.y, lamp.z, 0.085, random.chance(0.25) ? PALE_GOLD : GOLD, 1.7, 2.1 / lamps.length);
+    bulb(world, lamp.x, lamp.y, lamp.z, 0.085, random.chance(0.25) ? accent : main, 1.7, 2.1 / lamps.length);
   }
 };
 
 const gate = (world: World, x: number, z: number, half: number, text: string, facing: Facing) => {
   const base = groundAt(world, x, z);
-  const top = 6.2;
+  const top = 8.5;
   for (const side of [-1, 1]) {
     const pz = z + side * half;
     world.solid.add(x, base + top / 2, pz, 0.6, top, 0.6, METAL);
@@ -122,26 +121,35 @@ const gate = (world: World, x: number, z: number, half: number, text: string, fa
     x + facing[0] * 0.27,
     base + top,
     z,
-    half * 1.5,
+    9,
     1.2,
     facing
   );
 };
 
 const addAvenue = (world: World) => {
-  const { avenue } = world.plan;
+  const { avenue } = PLAN;
   for (const x of avenue.treeXs) {
-    for (const side of [-1, 1]) goldenTree(world, x, avenue.z + side * 4.6, avenue.treeHeight);
+    for (const row of avenue.rows) {
+      for (const side of [-1, 1]) {
+        wrappedTree(world, x, avenue.z + side * row, avenue.treeHeight, GOLD, PALE_GOLD, 0.2);
+      }
+    }
   }
-  gate(world, avenue.gateX, avenue.z, 7.3, 'ともしび通り', avenue.gateFacing);
+  gate(world, avenue.gateX, avenue.z, 11.4, 'ともしび通り', [-1, 0]);
+};
+
+/** 川の両岸に並ぶ、光の桜 */
+const addBlossoms = (world: World) => {
+  for (const [x, z] of PLAN.blossoms) wrappedTree(world, x, z, 8.5, PINK, PALE_PINK, 0.1);
 };
 
 /** 青い電球のアーチをすき間なく並べたトンネル */
 const addTunnel = (world: World) => {
-  const { tunnel } = world.plan;
+  const { tunnel } = PLAN;
   const { random, solid, grid } = world;
-  const radius = 4.5;
-  const wall = 1.4;
+  const { radius } = tunnel;
+  const wall = 2.4;
   const place = (x: number, along: number, inset: number): [number, number] => {
     // 下は垂直の壁、上は半円
     const arc = Math.PI * radius;
@@ -153,8 +161,8 @@ const addTunnel = (world: World) => {
   };
   const total = wall * 2 + Math.PI * radius;
 
-  for (let x = tunnel.x0; x <= tunnel.x1; x += 0.5) {
-    for (let along = 0.2; along < total; along += 0.42) {
+  for (let x = tunnel.x0; x <= tunnel.x1; x += 0.36) {
+    for (let along = 0.2; along < total; along += 0.36) {
       if (random.chance(0.12)) continue;
       const [y, z] = place(x, along + random.range(-0.12, 0.12), 0);
       const icy = random.chance(0.16);
@@ -177,22 +185,25 @@ const addTunnel = (world: World) => {
 
 /** 円すい状に積んだ、ブロック感のある大きなツリー */
 const addPlaza = (world: World) => {
-  const { plaza } = world.plan;
+  const { plaza } = PLAN;
   const { random, solid, glow, grid } = world;
-  const { x, z, treeHeight } = plaza;
+  const { x, z, treeHeight, treeRadius } = plaza;
   const base = groundAt(world, x, z);
-  const foot = 5.6;
-  block(grid, x - foot, z - foot, x + foot, z + foot);
-  solid.add(x, base + 0.45, z, foot * 2, 0.9, foot * 2, rgb(0x6d6258));
-  solid.add(x, base + 1.4, z, 1.6, 2, 1.6, BARK);
+  const foot = treeRadius + 1.6;
+  eachCell(grid, x - foot, z - foot, x + foot, z + foot, (cell, cx, cz) => {
+    if (Math.hypot(cx - x, cz - z) > foot) return;
+    grid.blocked[cell] = 1;
+    solid.add(cx, base + 0.45, cz, 1, 0.9, 1, rgb(0x6d6258));
+  });
+  solid.add(x, base + 2, z, 4, 4, 4, BARK);
 
-  const bottom = 2;
+  const bottom = 3;
   const layers = treeHeight - bottom;
   const inside = (dx: number, dz: number, r: number) => Math.hypot(dx, dz) <= r;
   const radiusOf = (layer: number) => {
     const taper = 1 - layer / layers;
-    const skirt = 1 - ((layer % 4) / 4) * 0.28;
-    return Math.max(0.5, 5.8 * taper * skirt + 0.3);
+    const skirt = 1 - ((layer % 6) / 6) * 0.26;
+    return Math.max(0.5, treeRadius * taper * skirt + 0.3);
   };
   const lamps: { x: number; y: number; z: number; color: Rgb }[] = [];
   for (let layer = 0; layer < layers; layer++) {
@@ -218,7 +229,7 @@ const addPlaza = (world: World) => {
           [0, -1]
         ]) {
           if (inside(dx + ox, dz + oz, r)) continue;
-          for (let i = 0; i < 3; i++) {
+          for (let i = 0; i < 5; i++) {
             const slide = random.range(-0.45, 0.45);
             lamps.push({
               x: x + dx + ox * 0.55 + oz * slide,
@@ -231,30 +242,30 @@ const addPlaza = (world: World) => {
       }
     }
   }
-  for (const lamp of lamps) bulb(world, lamp.x, lamp.y, lamp.z, 0.17, lamp.color, 1.6, 11 / lamps.length);
+  for (const lamp of lamps) bulb(world, lamp.x, lamp.y, lamp.z, 0.2, lamp.color, 1.6, 60 / lamps.length);
 
   // 幹を巻くように上る金のリボン
-  const turns = 5;
-  const steps = 420;
+  const turns = 7;
+  const steps = 2400;
   for (let i = 0; i < steps; i++) {
     const t = i / steps;
-    const r = 6.5 * (1 - t) + 0.5;
+    const r = (treeRadius + 0.9) * (1 - t) + 0.6;
     const angle = t * turns * Math.PI * 2;
-    bulb(world, x + Math.cos(angle) * r, base + bottom + t * layers, z + Math.sin(angle) * r, 0.16, GOLD, 1.8, 0.006);
+    bulb(world, x + Math.cos(angle) * r, base + bottom + t * layers, z + Math.sin(angle) * r, 0.22, GOLD, 1.8, 0.004);
   }
 
-  const top = base + treeHeight + 1.3;
+  const top = base + treeHeight + 2.4;
   const star: Rgb = [2.2, 1.35, 0.35];
-  glow.add(x, top, z, 0.9, 2.6, 0.9, star);
-  glow.add(x, top, z, 2.6, 0.9, 0.9, star);
-  glow.add(x, top, z, 0.9, 0.9, 2.6, star);
+  glow.add(x, top, z, 1.6, 5.6, 1.6, star);
+  glow.add(x, top, z, 5.6, 1.6, 1.6, star);
+  glow.add(x, top, z, 1.6, 1.6, 5.6, star);
 
   // 足元のプレゼント箱
-  for (let i = 0; i < 14; i++) {
-    const angle = (i / 14) * Math.PI * 2;
-    const size = random.range(0.6, 1.1);
-    const gx = x + Math.cos(angle) * 4.8;
-    const gz = z + Math.sin(angle) * 4.8;
+  for (let i = 0; i < 30; i++) {
+    const angle = (i / 30) * Math.PI * 2;
+    const size = random.range(0.9, 2);
+    const gx = x + Math.cos(angle) * (treeRadius + 0.4);
+    const gz = z + Math.sin(angle) * (treeRadius + 0.4);
     const color = random.pick(PARTY);
     solid.add(gx, base + 0.9 + size / 2, gz, size, size, size, color);
     solid.add(gx, base + 0.9 + size / 2, gz, size * 1.03, size * 1.03, size * 0.22, rgb(0xfff2d8));
@@ -265,16 +276,17 @@ const addPlaza = (world: World) => {
     solid.add(px, poleBase + 2.6, pz, 0.22, 5.2, 0.22, METAL);
     block(grid, px - 0.4, pz - 0.4, px + 0.4, pz + 0.4);
     const direction = new Vector3(px - x, 0, pz - z).normalize();
-    const height = base + treeHeight * 0.55;
-    const from = new Vector3(x + direction.x * 3.2, height, z + direction.z * 3.2);
+    const height = base + treeHeight * 0.42;
+    const from = new Vector3(x + direction.x * treeRadius * 0.6, height, z + direction.z * treeRadius * 0.6);
     const to = new Vector3(px, poleBase + 5.2, pz);
-    string(world, from, to, 1.1, 0.42, (i) => PARTY[(i + index) % PARTY.length], 0.9);
+    string(world, from, to, 2.4, 0.5, (i) => PARTY[(i + index) % PARTY.length], 1.6);
   });
+  wash(world, x, z, 42, WARM, 0.05);
 };
 
 /** 針金の箱に電球を付けた、光るギフトボックス */
 const addLightBoxes = (world: World) => {
-  world.plan.lightBoxes.forEach(({ x, z, size }, index) => {
+  PLAN.lightBoxes.forEach(({ x, z, size }, index) => {
     const base = groundAt(world, x, z);
     const color = PARTY[index % PARTY.length];
     const half = size / 2;
@@ -298,7 +310,7 @@ const addLightBoxes = (world: World) => {
 };
 
 const addSmallTrees = (world: World) => {
-  for (const [x, z] of world.plan.smallTrees) {
+  for (const [x, z] of PLAN.smallTrees) {
     const base = groundAt(world, x, z);
     block(world.grid, x - 1, z - 1, x + 1, z + 1);
     world.solid.add(x, base + 0.3, z, 2, 0.6, 2, rgb(0x6d6258));
@@ -331,7 +343,7 @@ const addSmallTrees = (world: World) => {
 };
 
 const addGarlands = (world: World) => {
-  for (const { from, to } of world.plan.garlands) {
+  for (const { from, to } of PLAN.garlands) {
     const start = new Vector3(from[0], groundAt(world, from[0] + 0.5, from[1]) + 5.4, from[1]);
     const end = new Vector3(to[0], groundAt(world, to[0] - 0.5, to[1]) + 5.4, to[1]);
     string(world, start, end, 0.9, 0.35, () => WARM, 1.1);
@@ -342,7 +354,7 @@ const STALL_SIGNS = ['ホットワイン', '焼き栗', 'ココア', '焼き菓�
 
 /** クリスマスマーケットの屋台 */
 const addStalls = (world: World) => {
-  world.plan.stalls.forEach(({ x, z, facing: [nx, nz] }, index) => {
+  PLAN.stalls.forEach(({ x, z, facing: [nx, nz] }, index) => {
     const base = groundAt(world, x, z);
     const { solid, glow } = world;
     const wide = 3.4;
@@ -387,7 +399,9 @@ const addStalls = (world: World) => {
 };
 
 export const addIlluminations = (world: World) => {
+  wash(world, -134, 0, 20, WARM, 0.35);
   addAvenue(world);
+  addBlossoms(world);
   addTunnel(world);
   addPlaza(world);
   addLightBoxes(world);

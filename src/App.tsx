@@ -15,6 +15,7 @@ const Sistine = lazy(() => import('./pages/Sistine'));
 const Sagrada = lazy(() => import('./pages/Sagrada'));
 const Cub = lazy(() => import('./pages/Cub'));
 const Illumination = lazy(() => import('./pages/Illumination'));
+const IlluminationDebug = lazy(() => import('./pages/IlluminationDebug'));
 
 const App = () => {
   return (
@@ -109,6 +110,14 @@ const App = () => {
           element={
             <Suspense fallback={<p role='status'>街を読み込んでいます…</p>}>
               <Illumination />
+            </Suspense>
+          }
+        />
+        <Route
+          path='/illumination-debug/:id?'
+          element={
+            <Suspense fallback={<p role='status'>イルミネーション案を読み込んでいます…</p>}>
+              <IlluminationDebug />
             </Suspense>
           }
         />
