@@ -14,6 +14,7 @@ const Sweetland = lazy(() => import('./pages/Sweetland'));
 const Sistine = lazy(() => import('./pages/Sistine'));
 const Sagrada = lazy(() => import('./pages/Sagrada'));
 const Cub = lazy(() => import('./pages/Cub'));
+const Illumination = lazy(() => import('./pages/Illumination'));
 
 const App = () => {
   return (
@@ -100,6 +101,14 @@ const App = () => {
           element={
             <Suspense fallback={<p role='status'>ビューアーを読み込んでいます…</p>}>
               <Cub />
+            </Suspense>
+          }
+        />
+        <Route
+          path='/illumination'
+          element={
+            <Suspense fallback={<p role='status'>街を読み込んでいます…</p>}>
+              <Illumination />
             </Suspense>
           }
         />
