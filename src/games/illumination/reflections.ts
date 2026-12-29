@@ -146,8 +146,8 @@ export const createFloorReflection = (area: Box3) => {
 };
 
 /** ガラスと金属に映す景色を、最初に一度だけ撮る */
-export const createProbe = (around: Surroundings, at: Vector3, box: Box3) => {
-  const target = new WebGLCubeRenderTarget(512, {
+export const createProbe = (around: Surroundings, at: Vector3, box: Box3, size: number) => {
+  const target = new WebGLCubeRenderTarget(size, {
     type: HalfFloatType,
     generateMipmaps: true,
     minFilter: LinearMipmapLinearFilter

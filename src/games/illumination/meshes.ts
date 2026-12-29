@@ -1,8 +1,21 @@
-import { BufferGeometry, Float32BufferAttribute, Group, type Material, Mesh, Vector3 } from 'three';
+import { Box3, BufferGeometry, Float32BufferAttribute, Group, type Material, Mesh, Vector3 } from 'three';
 import { chunkKey, type Rgb } from './boxes';
 
 /** 表面の模様。番号は surfaces.ts のシェーダーと対応する */
-export const PATTERN = { plain: 0, bark: 1, stone: 2, mesh: 3, brushed: 4, lantern: 5 } as const;
+export const PATTERN = {
+  plain: 0,
+  bark: 1,
+  stone: 2,
+  mesh: 3,
+  brushed: 4,
+  lantern: 5,
+  brick: 6,
+  /** 縦張りと横張りの板 */
+  plank: 7,
+  siding: 8,
+  /** 瓦 */
+  tile: 9
+} as const;
 
 /** 質感。gloss は映り込みの鋭さ、metal は金属らしさ（どちらも 0〜1） */
 export type Finish = { pattern: number; gloss: number; metal: number };
@@ -12,8 +25,8 @@ export type Spot3 = readonly [number, number, number];
 /** ガラスの向こうに見える部屋。depth は整数、glow は 0〜1 の明るさ。isShop なら商品やマネキンが並ぶ */
 export type Room = { width: number; height: number; depth: number; glow: number; seed: number; isShop: boolean };
 
-/** 床の敷き方。0 は広い石板、1 は小さな敷石 */
-export type Paving = 0 | 1;
+/** 床の敷き方。0 は広い石板、1 は小さな敷石、2 は丸みのある石畳、3 は雪、4 はよく磨いた大判の石 */
+export type Paving = 0 | 1 | 2 | 3 | 4;
 
 /** 箱以外の形をためて、質感ごと・区画ごとにまとめる */
 export type MeshBatch = {
@@ -33,7 +46,10 @@ export type MeshBatch = {
   /** 垂直なガラス。left と right は下端の両端で、外から見た左右 */
   pane: (left: Spot3, right: Spot3, height: number, room: Room) => void;
   floor: (x0: number, z0: number, x1: number, z1: number, y: number, paving: Paving) => void;
-  build: (materials: { surface: Material; glass: Material; floor: Material }) => Group;
+  /** 敷いた床すべてを囲む範囲 */
+  floorArea: () => Box3;
+  /** surface と glass は、映り込む景色ごとに1つずつ */
+  build: (materials: { surface: readonly Material[]; glass: readonly Material[]; floor: Material }) => Group;
 };
 
 type Layer = 'surface' | 'glass' | 'floor';
@@ -56,11 +72,14 @@ const toMesh = ({ positions, normals, colors, extras, indices }: Buffers, materi
   return new Mesh(geometry, material);
 };
 
-export const createMeshBatch = (): MeshBatch => {
+/** zoneAt は、その場所で映り込ませる景色の番号 */
+export const createMeshBatch = (zoneAt: (x: number, z: number) => number = () => 0): MeshBatch => {
   const layers: Record<Layer, Map<string, Buffers>> = { surface: new Map(), glass: new Map(), floor: new Map() };
 
+  const floorArea = new Box3();
+
   const open = (layer: Layer, x: number, z: number) => {
-    const key = chunkKey(x, z);
+    const key = `${layer === 'floor' ? 0 : zoneAt(x, z)}|${chunkKey(x, z)}`;
     const found = layers[layer].get(key);
     if (found) return found;
     const created: Buffers = { positions: [], normals: [], colors: [], extras: [], indices: [] };
@@ -225,7 +244,9 @@ export const createMeshBatch = (): MeshBatch => {
       }
       buffers.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
     },
+    floorArea: () => floorArea.clone(),
     floor: (x0, z0, x1, z1, y, paving) => {
+      floorArea.expandByPoint(new Vector3(x0, y, z0)).expandByPoint(new Vector3(x1, y, z1));
       const buffers = open('floor', (x0 + x1) / 2, (z0 + z1) / 2);
       const start = buffers.positions.length / 3;
       for (const [x, z] of [
@@ -240,9 +261,12 @@ export const createMeshBatch = (): MeshBatch => {
     },
     build: (materials) => {
       const group = new Group();
-      for (const layer of ['surface', 'glass', 'floor'] as const) {
-        for (const buffers of layers[layer].values()) group.add(toMesh(buffers, materials[layer]));
+      for (const layer of ['surface', 'glass'] as const) {
+        for (const [key, buffers] of layers[layer]) {
+          group.add(toMesh(buffers, materials[layer][Number.parseInt(key, 10)]));
+        }
       }
+      for (const buffers of layers.floor.values()) group.add(toMesh(buffers, materials.floor));
       return group;
     }
   };

@@ -175,6 +175,31 @@ export const createSurfaceMaterial = (grid: Grid, light: Texture, around: Surrou
           vec3 plate = albedo * (light * 0.35 + shine * 0.9) * (1.0 - hole);
           gl_FragColor = vec4(applyFog(plate + leak, distanceToEye), 1.0);
           return;
+        } else if (pattern == 6.0) {
+          vec2 size = vec2(0.23, 0.078);
+          vec2 laid = vec2(at.x / size.x + 0.5 * mod(floor(at.y / size.y), 2.0), at.y / size.y);
+          vec2 cell = floor(laid);
+          vec2 edge = min(fract(laid), 1.0 - fract(laid)) * size;
+          float line = fwidth(at.x) + fwidth(at.y);
+          float near = 1.0 - smoothstep(0.012, 0.05, line);
+          float joint = (1.0 - smoothstep(0.004, 0.007 + line, min(edge.x, edge.y))) * near;
+          float tone = mix(1.0, 0.68 + hash(cell) * 0.6, near) * (0.85 + 0.3 * noise(at * 0.7));
+          albedo = mix(albedo * tone, vec3(0.3, 0.28, 0.26), joint * 0.7);
+          n = normalize(n + side * (hash(cell + 3.0) - 0.5) * 0.25 * near);
+        } else if (pattern == 7.0 || pattern == 8.0) {
+          vec2 grain = pattern == 7.0 ? at : at.yx;
+          float board = grain.x / 0.15;
+          float gap = min(fract(board), 1.0 - fract(board)) * 0.15;
+          float line = fwidth(grain.x);
+          float joint = (1.0 - smoothstep(0.004, 0.008 + line, gap)) * min(1.0, 0.015 / max(line, 0.001));
+          float fiber = noise(vec2(grain.x * 60.0, grain.y * 2.2) + hash(vec2(floor(board), 1.0)) * 30.0);
+          albedo *= (0.8 + 0.35 * hash(vec2(floor(board), 4.0))) * (0.85 + 0.3 * fiber * detail) * (1.0 - joint * 0.7);
+        } else if (pattern == 9.0) {
+          vec2 cell = vec2(at.x / 0.27, vWorld.y / 0.1);
+          float near = 1.0 - smoothstep(0.03, 0.14, fwidth(at.x));
+          float round = sin(fract(cell.x) * 3.14159);
+          albedo *= mix(0.85, (0.45 + 0.65 * round) * (0.85 + 0.3 * hash(floor(cell))), near);
+          n = normalize(n + side * (fract(cell.x) - 0.5) * 1.2 * near);
         } else if (pattern == 4.0) {
           albedo *= 0.9 + 0.2 * noise(vec2(at.x * 90.0, at.y * 1.5)) * detail;
         } else {
@@ -314,10 +339,30 @@ export const createFloorMaterial = (grid: Grid, light: Texture, mirror: FloorMir
         float distanceToEye = length(eye);
         vec3 view = eye / distanceToEye;
         vec2 at = vWorld.xz;
-        float isSmall = vExtra.x;
+        float paving = floor(vExtra.x + 0.5);
+        if (paving == 3.0) {
+          // 踏み固められた雪。くぼみに影が落ち、ところどころ氷の粒がきらめく
+          float near = 1.0 - smoothstep(6.0, 30.0, distanceToEye);
+          vec2 slope = vec2(noise(at * 1.3) - noise(at * 1.3 + vec2(0.3, 0.0)), noise(at * 1.3) - noise(at * 1.3 + vec2(0.0, 0.3)));
+          slope += (vec2(noise(at * 11.0), noise(at * 11.0 + 30.0)) - 0.5) * 0.5 * near;
+          vec3 snow = vec3(0.5, 0.55, 0.64) * (0.82 + 0.3 * noise(at * 0.5));
+          vec3 color = snow * gather(vWorld, normalize(vec3(slope.x, 1.0, slope.y)));
+          vec4 projected = mirrorMatrix * vec4(vWorld, 1.0);
+          color += texture2D(mirrorWide, projected.xy / projected.w + slope * 0.03).rgb * 0.1;
+          vec2 flake = floor(at * 60.0);
+          float glint = step(0.994, hash(flake + floor(view.xz * 30.0))) * (1.0 - smoothstep(3.0, 12.0, distanceToEye));
+          color += lightAt(at).rgb * glint * 1.6;
+          gl_FragColor = vec4(applyFog(color, distanceToEye), 1.0);
+          return;
+        }
+        float isCobble = paving == 2.0 ? 1.0 : 0.0;
+        float isFine = paving == 4.0 ? 1.0 : 0.0;
+        float isSmall = paving == 1.0 ? 1.0 : isCobble;
         vec2 size = mix(vec2(1.2, 0.6), vec2(0.3, 0.3), isSmall);
+        if (isCobble > 0.5) size = vec2(0.2, 0.16);
+        if (isFine > 0.5) size = vec2(1.6, 1.6);
         float row = floor(at.y / size.y);
-        vec2 shifted = vec2(at.x / size.x + 0.5 * mod(row, 2.0), at.y / size.y);
+        vec2 shifted = vec2(at.x / size.x + 0.5 * mod(row, 2.0) * (1.0 - isFine), at.y / size.y);
         vec2 cell = floor(shifted);
         vec2 edge = min(fract(shifted), 1.0 - fract(shifted)) * size;
         vec2 line = fwidth(at);
@@ -331,14 +376,20 @@ export const createFloorMaterial = (grid: Grid, light: Texture, mirror: FloorMir
         vec3 stone = mix(vec3(0.13, 0.13, 0.135), vec3(0.24, 0.23, 0.225), pick * 0.6 + cloud * 0.4);
         stone *= 1.0 + (hash(floor(at * 170.0)) - 0.5) * 0.5 * grainFade;
         stone *= 1.0 - joint * 0.65;
-        vec3 color = stone * gather(vWorld, vec3(0.0, 1.0, 0.0));
+        stone *= mix(1.0, 0.72, isFine);
+        // 丸い石は、縁へ向かって暗く落ちる
+        float cobbleFade = isCobble * (1.0 - smoothstep(0.02, 0.1, max(line.x, line.y)));
+        vec2 bulge = (fract(shifted) - 0.5) * cobbleFade;
+        stone *= 1.0 - 1.6 * dot(bulge, bulge);
+        vec3 color = stone * gather(vWorld, normalize(vec3(bulge.x, 1.0, bulge.y)));
 
         // 石板ごとのごくわずかな傾きで、映る光が目地でずれる
         vec2 tilt = vec2(hash(cell + 3.0), hash(cell + 5.0)) - 0.5;
         tilt += (vec2(noise(at * 9.0), noise(at * 9.0 + 50.0)) - 0.5) * 0.7 * grainFade;
+        tilt += bulge * 3.0;
         vec4 projected = mirrorMatrix * vec4(vWorld, 1.0);
         vec2 spot = projected.xy / projected.w + tilt * vec2(0.006, 0.02);
-        float polish = mix(1.0, 0.55, isSmall) * (0.72 + 0.28 * pick) * (0.8 + 0.3 * cloud);
+        float polish = mix(1.0 + 0.25 * isFine, 0.55, isSmall) * (0.72 + 0.28 * pick) * (0.8 + 0.3 * cloud);
         vec3 shine = texture2D(mirrorSharp, spot).rgb * 0.45 * polish + texture2D(mirrorWide, spot).rgb * 0.75;
         float grazing = 1.0 - clamp(-view.y, 0.0, 1.0);
         float fresnel = 0.07 + 0.6 * pow(grazing, 3.5);

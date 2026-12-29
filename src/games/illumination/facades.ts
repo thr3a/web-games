@@ -41,23 +41,30 @@ const ROOFING = rgb(0x4d4f55);
 const SHOP = 4.1;
 
 /** 建物の一面のうち、これから仕上げる範囲 */
-type Front = { u0: number; u1: number; ground: number; roof: number; name: string };
+export type Front = { u0: number; u1: number; ground: number; roof: number; name: string };
 
-type Tools = {
+export type Tools = {
+  world: World;
+  face: Face;
   put: (u: number, y: number, out: number, w: number, h: number, d: number, color: Rgb, finish: Finish) => void;
   bar: (u0: number, y0: number, u1: number, y1: number, out: number, w: number, d: number, color: Rgb) => void;
   glass: (u0: number, u1: number, y0: number, y1: number, room?: Partial<Room>) => void;
   sign: (u: number, y: number, out: number, size: number, text: string, color: string) => void;
+  /** 壁から斜めに張り出す、布や瓦のひさし。y は付け根の高さ */
+  awning: (u0: number, u1: number, y: number, depth: number, color: Rgb, finish?: Finish) => void;
+  shopfront: (front: Front, frame: Rgb, signColor: string) => void;
   random: Random;
 };
 
-const toolsFor = (world: World, random: Random, face: Face): Tools => {
+export const toolsFor = (world: World, random: Random, face: Face): Tools => {
   const { facing, at } = face;
   const isAlongX = facing[0] === 0;
   const front = new Vector3(facing[0], 0, facing[1]);
   // 外から見て右へ進むと u が増える面かどうか
   const isRightward = facing[1] === 1 || facing[0] === -1;
-  return {
+  const tools: Tools = {
+    world,
+    face,
     random,
     put: (u, y, out, w, h, d, color, finish) => {
       const [x, z] = at(u, out);
@@ -88,8 +95,20 @@ const toolsFor = (world: World, random: Random, face: Face): Tools => {
       const [x, z] = at(u, out);
       const look = { text, background: 'transparent', color, isBrand: true };
       world.signs.add(look, x, y, z, size * text.length * 0.95, size * 1.5, facing);
-    }
+    },
+    awning: (u0, u1, y, depth, color, finish = PLASTER) => {
+      const drop = depth * 0.42;
+      const [ax, az] = at(u0, depth / 2);
+      const [bx, bz] = at(u1, depth / 2);
+      const tilted = new Vector3(facing[0] * drop, depth, facing[1] * drop);
+      const middle = y - drop / 2;
+      const from = new Vector3(ax, middle, az);
+      world.mesh.beam(from, new Vector3(bx, middle, bz), tilted, Math.hypot(depth, drop), 0.07, color, finish);
+      tools.put((u0 + u1) / 2, y - drop - 0.1, depth - 0.02, u1 - u0, 0.2, 0.03, color, PLASTER);
+    },
+    shopfront: (front, frame, signColor) => addShopfront(tools, front, frame, signColor)
   };
+  return tools;
 };
 
 /** 街路に面した、天井の高いガラス張りの店先 */
@@ -118,7 +137,7 @@ const addShopfront = ({ put, glass, sign }: Tools, { u0, u1, ground, name }: Fro
   sign((u0 + u1) / 2, top - 0.27, 0.165, 0.24, name, signColor);
 };
 
-type Style = (tools: Tools, front: Front) => void;
+export type Style = (tools: Tools, front: Front) => void;
 
 /** 縦の金属ルーバーで覆った、ガラスの箱 */
 const addFins: Style = (tools, front) => {
@@ -255,10 +274,10 @@ const NAMES = [
   'YUKIAKARI'
 ];
 
-type Run = { u0: number; u1: number; kind: Kind | null; ground: number; neighbor: number };
+export type Run = { u0: number; u1: number; kind: Kind | null; ground: number; neighbor: number };
 
 /** 面する物が同じ範囲ごとに、壁を区切る */
-const splitFace = (grid: Grid, face: Face): Run[] => {
+export const splitFace = (grid: Grid, face: Face): Run[] => {
   const runs: Run[] = [];
   for (let u = 0; u < face.length; u++) {
     const [x, z] = face.at(u + 0.5, 0.5);

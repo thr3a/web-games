@@ -1,12 +1,12 @@
 import {
-  Box3,
+  type Box3,
   Group,
   InstancedMesh,
   type Material,
   Mesh,
   type PerspectiveCamera,
   type Scene,
-  Vector3,
+  type Vector3,
   type WebGLRenderer
 } from 'three';
 import { createBoxBatch, type Rgb, rgb } from './boxes';
@@ -14,7 +14,7 @@ import { createBulbBatch } from './bulbs';
 import { eachCell, type Grid, type Kind } from './grid';
 import { createLightField } from './lightField';
 import { createBulbMaterial, createGlowMaterial, createSolidMaterial } from './materials';
-import { createMeshBatch, type Paving } from './meshes';
+import { createMeshBatch, type Finish, PATTERN, type Paving } from './meshes';
 import { createRandom } from './random';
 import { createFloorReflection, createProbe } from './reflections';
 import { createSignBoard } from './signs';
@@ -38,14 +38,16 @@ export type Stage = {
   dispose: () => void;
 };
 
-/** 磨いた石畳を敷く範囲。高さ0の平らな所に限る */
-export type PolishedArea = { x0: number; z0: number; x1: number; z1: number; paving: Paving };
+/** 高さ0の平らな所に敷く石畳。null なら、磨かないただの床にする */
+export type PavingAt = (kind: Kind, x: number, z: number) => Paving | null;
 
-/** ガラスと金属に映す景色を撮る位置と、映り込みを合わせる箱 */
-export type ProbeSpot = { at: Vector3; box: Box3 };
+/** ガラスと金属に映す景色を撮る位置と、映り込みを合わせる箱。size は1面の細かさ */
+export type ProbeSpot = { at: Vector3; box: Box3; size: number };
 
 /** 床に映すときに描く電球の割合。ぼかすので間引いても見分けがつかない */
 const MIRRORED_BULBS = 0.35;
+
+const PAVINGS: readonly Paving[] = [0, 1, 2, 3, 4];
 
 /** 床の色。2色を市松に敷く */
 const PAVING: Record<Kind, readonly [Rgb, Rgb]> = {
@@ -61,14 +63,61 @@ const PAVING: Record<Kind, readonly [Rgb, Rgb]> = {
   snow: [rgb(0xb4c0d2), rgb(0xa6b3c8)]
 };
 
-export const addGround = ({ grid, solid, mesh }: World, polished: readonly PolishedArea[] = []) => {
+const STAIR: Finish = { pattern: PATTERN.plain, gloss: 0.3, metal: 0 };
+/** 1枚の床の一辺の上限。画面に映らない区画を省けるよう、大きくしすぎない */
+const LONGEST = 40;
+
+/** 同じ見た目の床が続く範囲を、できるだけ大きな長方形にまとめて敷く */
+const layStone = ({ grid, mesh }: World, pavingAt: PavingAt) => {
+  const { width, depth, minX, minZ } = grid;
+  const looks = new Array<string | null>(width * depth).fill(null);
+  eachCell(grid, minX, minZ, -minX, -minZ, (cell, x, z) => {
+    const kind = grid.kind[cell];
+    if (kind === null) return;
+    if (kind === 'stairs') looks[cell] = `stairs|${grid.height[cell]}`;
+    else if (grid.height[cell] === 0) looks[cell] = pavingAt(kind, x, z)?.toString() ?? null;
+  });
+  const covered = new Uint8Array(width * depth);
+  for (let start = 0; start < looks.length; start++) {
+    const look = looks[start];
+    if (look === null) continue;
+    covered[start] = 1;
+    const cx = start % width;
+    let wide = 1;
+    while (cx + wide < width && wide < LONGEST && looks[start + wide] === look) wide++;
+    const isRow = (from: number) => {
+      for (let i = 0; i < wide; i++) if (looks[from + i] !== look) return false;
+      return true;
+    };
+    let deep = 1;
+    while (deep < LONGEST && start + deep * width < looks.length && isRow(start + deep * width)) deep++;
+    for (let row = 0; row < deep; row++) {
+      for (let i = 0; i < wide; i++) {
+        covered[start + row * width + i] = 1;
+        looks[start + row * width + i] = null;
+      }
+    }
+    const x0 = cx + minX;
+    const z0 = Math.floor(start / width) + minZ;
+    const paving = PAVINGS.find((value) => value.toString() === look);
+    if (paving !== undefined) {
+      mesh.floor(x0, z0, x0 + wide, z0 + deep, 0, paving);
+      continue;
+    }
+    const height = grid.height[start];
+    mesh.box(x0 + wide / 2, height / 2 - 0.25, z0 + deep / 2, wide, height + 0.5, deep, rgb(0x8f8a84), STAIR);
+  }
+  return covered;
+};
+
+/** pavingAt を渡すと、平らな所と階段を石で仕上げる */
+export const addGround = (world: World, pavingAt?: PavingAt) => {
+  const { grid, solid } = world;
   solid.add(0, -1.6, 0, 900, 1, 900, rgb(0x2c3040));
-  for (const { x0, z0, x1, z1, paving } of polished) mesh.floor(x0, z0, x1, z1, 0, paving);
-  const isPolished = (x: number, z: number) =>
-    polished.some(({ x0, z0, x1, z1 }) => x > x0 && x < x1 && z > z0 && z < z1);
+  const covered = pavingAt ? layStone(world, pavingAt) : null;
   const lay = (cell: number, x: number, z: number, size: number) => {
     const kind = grid.kind[cell];
-    if (kind === null || isPolished(x, z)) return;
+    if (kind === null || covered?.[cell]) return;
     const height = grid.height[cell];
     const tone = (Math.floor(x / 2) + Math.floor(z / 2)) & 1;
     solid.add(x, (height - 1.5) / 2, z, size, height + 1.5, size, PAVING[kind][tone]);
@@ -81,7 +130,10 @@ export const addGround = ({ grid, solid, mesh }: World, polished: readonly Polis
       if (cells.length === 0) continue;
       const [first] = cells[0];
       const isFlat = cells.every(
-        ([cell]) => grid.kind[cell] === grid.kind[first] && grid.height[cell] === grid.height[first]
+        ([cell]) =>
+          grid.kind[cell] === grid.kind[first] &&
+          grid.height[cell] === grid.height[first] &&
+          covered?.[cell] === covered?.[first]
       );
       if (isFlat && cells.length === 4) lay(first, x + 1, z + 1, 2);
       else for (const [cell, cx, cz] of cells) lay(cell, cx, cz, 1);
@@ -89,37 +141,45 @@ export const addGround = ({ grid, solid, mesh }: World, polished: readonly Polis
   }
 };
 
-export const createWorld = (grid: Grid, seed: number): World => ({
+/** 映り込ませる景色のうち、その場所に一番近いものの番号 */
+const nearestProbe = (spots: readonly ProbeSpot[], x: number, z: number) => {
+  const gaps = spots.map(({ box: { min, max } }) =>
+    Math.hypot(Math.max(min.x - x, 0, x - max.x), Math.max(min.z - z, 0, z - max.z))
+  );
+  return Math.max(0, gaps.indexOf(Math.min(...gaps)));
+};
+
+export const createWorld = (grid: Grid, seed: number, probeSpots: readonly ProbeSpot[] = []): World => ({
   grid,
   random: createRandom(seed),
   solid: createBoxBatch(),
   glow: createBoxBatch(),
   bulbs: createBulbBatch(),
-  mesh: createMeshBatch(),
+  mesh: createMeshBatch((x, z) => nearestProbe(probeSpots, x, z)),
   light: createLightField(grid),
   signs: createSignBoard()
 });
 
 /** ためた箱と電球を、描ける形にまとめる */
-export const finishWorld = (world: World, polished: readonly PolishedArea[] = [], probeSpot?: ProbeSpot) => {
+export const finishWorld = (world: World, probeSpots: readonly ProbeSpot[] = []) => {
   const { grid } = world;
   const lightMap = world.light.toTexture();
   const solidMaterial = createSolidMaterial(grid, lightMap, 0.3);
   const actorMaterial = createSolidMaterial(grid, lightMap, 0);
   const glowMaterial = createGlowMaterial();
   const bulbMaterial = createBulbMaterial();
-  const area = new Box3();
-  for (const { x0, z0, x1, z1 } of polished) {
-    area.expandByPoint(new Vector3(x0, 0, z0)).expandByPoint(new Vector3(x1, 0, z1));
-  }
+  const area = world.mesh.floorArea();
   const reflection = createFloorReflection(area);
-  const surroundings = createSurroundings();
-  const probe = probeSpot ? createProbe(surroundings, probeSpot.at, probeSpot.box) : null;
-  const surfaceMaterial = createSurfaceMaterial(grid, lightMap, surroundings);
-  const glassMaterial = createGlassMaterial(surroundings);
+  const probes = probeSpots.map(({ at, box, size }) => {
+    const around = createSurroundings();
+    return { around, probe: createProbe(around, at, box, size) };
+  });
+  const views = probes.length > 0 ? probes.map(({ around }) => around) : [createSurroundings()];
+  const surfaceMaterials = views.map((around) => createSurfaceMaterial(grid, lightMap, around));
+  const glassMaterials = views.map(createGlassMaterial);
   const floorMaterial = createFloorMaterial(grid, lightMap, reflection.mirror);
   const bulbs = world.bulbs.build(bulbMaterial);
-  const meshes = world.mesh.build({ surface: surfaceMaterial, glass: glassMaterial, floor: floorMaterial });
+  const meshes = world.mesh.build({ surface: surfaceMaterials, glass: glassMaterials, floor: floorMaterial });
   const batches = new Group();
   batches.add(world.solid.build(solidMaterial), world.glow.build(glowMaterial), bulbs.group, meshes);
   const group = new Group();
@@ -132,7 +192,14 @@ export const finishWorld = (world: World, polished: readonly PolishedArea[] = []
     tick: (delta: number) => {
       bulbMaterial.uniforms.time.value += delta;
     },
-    prepare: (renderer: WebGLRenderer, scene: Scene) => probe?.capture(renderer, scene),
+    prepare: (renderer: WebGLRenderer, scene: Scene) => {
+      const { minAngle } = bulbMaterial.uniforms;
+      const kept = minAngle.value;
+      // 粗い景色でも電球が画素の間に落ちて消えないようにする
+      minAngle.value = kept * 1.8;
+      for (const { probe } of probes) probe.capture(renderer, scene);
+      minAngle.value = kept;
+    },
     beforeRender: (renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera) => {
       bulbs.thin(camera.position, 1);
       if (area.isEmpty()) return;
@@ -153,7 +220,7 @@ export const finishWorld = (world: World, polished: readonly PolishedArea[] = []
     },
     dispose: () => {
       reflection.dispose();
-      probe?.dispose();
+      for (const { probe } of probes) probe.dispose();
       world.signs.dispose();
       lightMap.dispose();
       for (const material of [
@@ -161,8 +228,8 @@ export const finishWorld = (world: World, polished: readonly PolishedArea[] = []
         actorMaterial,
         glowMaterial,
         bulbMaterial,
-        surfaceMaterial,
-        glassMaterial,
+        ...surfaceMaterials,
+        ...glassMaterials,
         floorMaterial
       ]) {
         material.dispose();

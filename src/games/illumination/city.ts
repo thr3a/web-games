@@ -5,22 +5,40 @@ import { createCrowd } from './crowd';
 import { createGrid, eachCell, type Grid } from './grid';
 import { addIlluminations } from './illuminations';
 import { DECK, PLAN } from './plan';
-import { addGround, createWorld, finishWorld, type PolishedArea, type ProbeSpot, type Stage } from './stage';
+import { addGround, createWorld, finishWorld, type PavingAt, type ProbeSpot, type Stage } from './stage';
 import { addWonders } from './wonders';
 
-/** 駅前と並木道の石畳。並木の下だけ、小さな敷石に替える */
-const POLISHED: readonly PolishedArea[] = [
-  { x0: -150, z0: -30, x1: -118, z1: 30, paving: 0 },
-  { x0: -118, z0: -12, x1: -30, z1: -3.6, paving: 1 },
-  { x0: -118, z0: -3.6, x1: -30, z1: 3.6, paving: 0 },
-  { x0: -118, z0: 3.6, x1: -30, z1: 12, paving: 1 }
-];
-
-/** 並木道の真ん中から見た景色を、通りの建物に映す */
-const AVENUE_PROBE: ProbeSpot = {
-  at: new Vector3(-88.5, 3.4, 0),
-  box: new Box3(new Vector3(-150, -0.1, -12), new Vector3(-30, 13, 12))
+/** 光の色がよく映る所ほど、大判で磨いた石にする */
+const pavingAt: PavingAt = (kind, x, z) => {
+  if (kind === 'station') return 0;
+  // 並木の下だけ、小さな敷石に替える
+  if (kind === 'avenue') return Math.abs(z) > 3.6 ? 1 : 0;
+  if (kind === 'plaza' || kind === 'tunnel') return 4;
+  if (kind === 'court') return x < 0 ? 2 : 4;
+  if (kind === 'street') return z < -72 ? 2 : 0;
+  if (kind === 'snow') return 3;
+  return null;
 };
+
+const view = (at: [number, number, number], from: [number, number], to: [number, number], top: number) => ({
+  at: new Vector3(...at),
+  box: new Box3(new Vector3(from[0], -0.1, from[1]), new Vector3(to[0], top, to[1])),
+  size: 256
+});
+
+/** 場所ごとに、ガラスと金属へ映す景色 */
+const PROBES: readonly ProbeSpot[] = [
+  // 並木道は旗艦店のガラスが続くので、細かく映す
+  { ...view([-88.5, 3.4, 0], [-150, -12], [-30, 12], 13), size: 512 },
+  view([-130, 4, 62], [-142, 30], [-118, 98], 14),
+  view([-130, 4, -66], [-142, -104], [-118, -30], 14),
+  view([2, 5, 24], [-30, -50], [84, 50], 44),
+  view([-24, 4, -77], [-118, -104], [74, -72], 18),
+  view([46, 4, 84], [0, 72], [74, 124], 11),
+  view([-64, 4, -38], [-118, -60], [-30, -16], 16),
+  view([-52, 9, 40], [-110, 18], [-36, 72], 26),
+  view([-50, 5, -112], [-96, -136], [-8, -104], 40)
+];
 
 const layTerrain = (grid: Grid) => {
   for (const area of PLAN.areas) {
@@ -40,15 +58,15 @@ const layTerrain = (grid: Grid) => {
 export const createCity = (): Stage => {
   const grid = createGrid();
   layTerrain(grid);
-  const world = createWorld(grid, PLAN.seed);
-  addGround(world, POLISHED);
+  const world = createWorld(grid, PLAN.seed, PROBES);
+  addGround(world, pavingAt);
   addBuildings(world);
   addBridges(world);
   addIlluminations(world);
   addWonders(world);
   addSkyline(world);
 
-  const { group, actorMaterial, tick, prepare, beforeRender, dispose } = finishWorld(world, POLISHED, AVENUE_PROBE);
+  const { group, actorMaterial, tick, prepare, beforeRender, dispose } = finishWorld(world, PROBES);
   const crowd = createCrowd(grid, actorMaterial);
   group.add(crowd.mesh);
   return {
