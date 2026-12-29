@@ -12,7 +12,6 @@
     "serve": "python -m http.server -d dist"
   },
   "dependencies": {
-    "@dimforge/rapier3d-compat": "^0.21.0",
     "lil-gui": "^0.21.0",
     "phaser": "^4.3.0",
     "react": "^19.3.1",
