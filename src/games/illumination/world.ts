@@ -4,6 +4,7 @@ import { cellAt, type Grid } from './grid';
 import type { LightField } from './lightField';
 import type { MeshBatch } from './meshes';
 import type { Random } from './random';
+import type { Act } from './show';
 import type { SignBoard } from './signs';
 
 /** 街を組み立てる間、各パーツが共有する道具一式 */
@@ -31,9 +32,11 @@ export const bulb = (
   color: Rgb,
   strength: number,
   power: number,
-  blink?: Blink
+  blink?: Blink,
+  /** 広場のショーでの役割 */
+  act?: Act
 ) => {
-  world.bulbs.add(x, y, z, size, color, strength, blink);
+  world.bulbs.add(x, y, z, size, color, strength, blink, act);
   world.light.add(x, y, z, color, power);
 };
 

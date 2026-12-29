@@ -17,6 +17,7 @@ import { createBulbMaterial, createGlowMaterial, createSolidMaterial } from './m
 import { createMeshBatch, type Finish, PATTERN, type Paving } from './meshes';
 import { createRandom } from './random';
 import { createFloorReflection, createProbe } from './reflections';
+import { createShow } from './show';
 import { createSignBoard } from './signs';
 import { createFloorMaterial, createGlassMaterial, createSurfaceMaterial, createSurroundings } from './surfaces';
 import type { World } from './world';
@@ -161,13 +162,14 @@ export const createWorld = (grid: Grid, seed: number, probeSpots: readonly Probe
 });
 
 /** ためた箱と電球を、描ける形にまとめる */
-export const finishWorld = (world: World, probeSpots: readonly ProbeSpot[] = []) => {
+export const finishWorld = (world: World, probeSpots: readonly ProbeSpot[] = [], hasShow = false) => {
   const { grid } = world;
   const lightMap = world.light.toTexture();
-  const solidMaterial = createSolidMaterial(grid, lightMap, 0.3);
-  const actorMaterial = createSolidMaterial(grid, lightMap, 0);
+  const show = createShow();
+  const solidMaterial = createSolidMaterial(grid, lightMap, 0.3, show);
+  const actorMaterial = createSolidMaterial(grid, lightMap, 0, show);
   const glowMaterial = createGlowMaterial();
-  const bulbMaterial = createBulbMaterial();
+  const bulbMaterial = createBulbMaterial(show);
   const area = world.mesh.floorArea();
   const reflection = createFloorReflection(area);
   const probes = probeSpots.map(({ at, box, size }) => {
@@ -175,9 +177,9 @@ export const finishWorld = (world: World, probeSpots: readonly ProbeSpot[] = [])
     return { around, probe: createProbe(around, at, box, size) };
   });
   const views = probes.length > 0 ? probes.map(({ around }) => around) : [createSurroundings()];
-  const surfaceMaterials = views.map((around) => createSurfaceMaterial(grid, lightMap, around));
+  const surfaceMaterials = views.map((around) => createSurfaceMaterial(grid, lightMap, around, show));
   const glassMaterials = views.map(createGlassMaterial);
-  const floorMaterial = createFloorMaterial(grid, lightMap, reflection.mirror);
+  const floorMaterial = createFloorMaterial(grid, lightMap, reflection.mirror, show);
   const bulbs = world.bulbs.build(bulbMaterial);
   const meshes = world.mesh.build({ surface: surfaceMaterials, glass: glassMaterials, floor: floorMaterial });
   const batches = new Group();
@@ -188,9 +190,10 @@ export const finishWorld = (world: World, probeSpots: readonly ProbeSpot[] = [])
   return {
     group,
     actorMaterial,
-    /** 電球の瞬きを進める */
+    /** 電球の瞬きとショーを進める */
     tick: (delta: number) => {
       bulbMaterial.uniforms.time.value += delta;
+      if (hasShow) show.update(bulbMaterial.uniforms.time.value);
     },
     prepare: (renderer: WebGLRenderer, scene: Scene) => {
       const { minAngle } = bulbMaterial.uniforms;

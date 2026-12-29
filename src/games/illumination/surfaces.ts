@@ -1,6 +1,7 @@
 import { Color, type Matrix4, ShaderMaterial, type Texture, Vector3, Vector4 } from 'three';
 import type { Grid } from './grid';
 import { FOG_COLOR, FOG_DENSITY, fogChunk } from './materials';
+import { hushChunk, type Show } from './show';
 
 /** ガラスと金属に映す、まわりの景色 */
 export type Surroundings = {
@@ -73,8 +74,10 @@ const lightChunk = /* glsl */ `
   uniform sampler2D lightMap;
   uniform vec4 area;
   uniform vec3 ambient;
+  ${hushChunk}
   vec4 lightAt(vec2 spot) {
-    return texture2D(lightMap, (spot - area.xy) / area.zw);
+    vec4 light = texture2D(lightMap, (spot - area.xy) / area.zw);
+    return vec4(light.rgb * hushAt(spot), light.a);
   }
   float brightness(vec2 spot) {
     return dot(lightAt(spot).rgb, vec3(0.3, 0.5, 0.2));
@@ -110,7 +113,9 @@ const reflectionChunk = /* glsl */ `
   }
 `;
 
-const lightUniforms = (grid: Grid, light: Texture) => ({
+const lightUniforms = (grid: Grid, light: Texture, show: Show) => ({
+  hush: show.uniforms.hush,
+  hushArea: show.uniforms.hushArea,
   lightMap: { value: light },
   area: { value: new Vector4(grid.minX, grid.minZ, grid.width, grid.depth) },
   ambient: { value: new Color(...AMBIENT) },
@@ -119,9 +124,9 @@ const lightUniforms = (grid: Grid, light: Texture) => ({
 });
 
 /** 石・木の皮・金属の材質 */
-export const createSurfaceMaterial = (grid: Grid, light: Texture, around: Surroundings) =>
+export const createSurfaceMaterial = (grid: Grid, light: Texture, around: Surroundings, show: Show) =>
   new ShaderMaterial({
-    uniforms: { ...lightUniforms(grid, light), ...around },
+    uniforms: { ...lightUniforms(grid, light, show), ...around },
     vertexShader,
     fragmentShader: /* glsl */ `
       ${varyingChunk}
@@ -140,7 +145,20 @@ export const createSurfaceMaterial = (grid: Grid, light: Texture, around: Surrou
           // 紙のランタン。下の炎に近いほど明るい
           float flame = mix(1.0, 0.3, smoothstep(0.0, 1.0, vExtra.w));
           float rim = 0.65 + 0.35 * abs(dot(n, view));
-          gl_FragColor = vec4(applyFog(vTone * flame * rim, distanceToEye * 0.7), 1.0);
+          gl_FragColor = vec4(applyFog(vTone * flame * rim * hushAt(vWorld.xz), distanceToEye * 0.7), 1.0);
+          return;
+        }
+        if (pattern == 10.0) {
+          // モミの葉。枝の中の電球に照らされるので、場所ごとの光の色を葉の側で決める
+          float needle = noise(vec2(dot(vWorld, vec3(31.0, 9.0, 27.0)), dot(vWorld, vec3(-19.0, 13.0, 33.0))));
+          float patchy = noise(vWorld.xz * 0.9 + vWorld.y * vec2(0.7, -0.5));
+          float cool = noise(vWorld.zx * 0.35 + vWorld.y * vec2(0.4, 0.3) + 20.0);
+          vec3 glow = mix(vec3(1.0, 0.68, 0.36), vec3(0.55, 0.75, 1.0), smoothstep(0.55, 0.85, cool));
+          float inner = vExtra.y;
+          vec3 light = ambient * 1.6 + glow * hushAt(vWorld.xz) * (0.12 + 0.75 * patchy * patchy) * inner;
+          float top = 0.6 + 0.4 * n.y;
+          vec3 color = vTone * (0.45 + 0.9 * needle) * light * top;
+          gl_FragColor = vec4(applyFog(color, distanceToEye), 1.0);
           return;
         }
         vec3 side = abs(n.y) > 0.8 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(n.z, 0.0, -n.x));
@@ -318,10 +336,10 @@ export const createGlassMaterial = (around: Surroundings) =>
   });
 
 /** 磨いた石畳の材質。映った光は、縦ににじんで見える */
-export const createFloorMaterial = (grid: Grid, light: Texture, mirror: FloorMirror) =>
+export const createFloorMaterial = (grid: Grid, light: Texture, mirror: FloorMirror, show: Show) =>
   new ShaderMaterial({
     uniforms: {
-      ...lightUniforms(grid, light),
+      ...lightUniforms(grid, light, show),
       mirrorSharp: mirror.sharp,
       mirrorWide: mirror.wide,
       mirrorMatrix: mirror.matrix

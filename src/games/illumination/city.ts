@@ -66,7 +66,7 @@ export const createCity = (): Stage => {
   addWonders(world);
   addSkyline(world);
 
-  const { group, actorMaterial, tick, prepare, beforeRender, dispose } = finishWorld(world, PROBES);
+  const { group, actorMaterial, tick, prepare, beforeRender, dispose } = finishWorld(world, PROBES, true);
   const crowd = createCrowd(grid, actorMaterial);
   group.add(crowd.mesh);
   return {

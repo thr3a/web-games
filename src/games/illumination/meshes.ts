@@ -14,7 +14,9 @@ export const PATTERN = {
   plank: 7,
   siding: 8,
   /** 瓦 */
-  tile: 9
+  tile: 9,
+  /** モミの葉。gloss は、枝の中の明かりが届く割合 */
+  fir: 10
 } as const;
 
 /** 質感。gloss は映り込みの鋭さ、metal は金属らしさ（どちらも 0〜1） */

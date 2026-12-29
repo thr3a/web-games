@@ -1,9 +1,11 @@
 import { Vector3 } from 'three';
 import { addAvenue, isStation } from './avenue';
 import { type Rgb, rgb } from './boxes';
-import { block, eachCell } from './grid';
-import { BARK, BLUE, GOLD, ICE, LEAF, LEAF_LIGHT, METAL, PALE_PINK, PARTY, PINK, WARM, WOOD } from './palette';
+import { block } from './grid';
+import { addMarket } from './market';
+import { BARK, BLUE, ICE, LEAF, METAL, PALE_PINK, PARTY, PINK, WARM } from './palette';
 import { type Facing, PLAN } from './plan';
+import { addSquare } from './square';
 import { bulb, groundAt, type World, wash } from './world';
 
 /** 2点の間にたるませた電球の列 */
@@ -134,107 +136,6 @@ const addTunnel = (world: World) => {
   }
 };
 
-/** 円すい状に積んだ、ブロック感のある大きなツリー */
-const addPlaza = (world: World) => {
-  const { plaza } = PLAN;
-  const { random, solid, glow, grid } = world;
-  const { x, z, treeHeight, treeRadius } = plaza;
-  const base = groundAt(world, x, z);
-  const foot = treeRadius + 1.6;
-  eachCell(grid, x - foot, z - foot, x + foot, z + foot, (cell, cx, cz) => {
-    if (Math.hypot(cx - x, cz - z) > foot) return;
-    grid.blocked[cell] = 1;
-    solid.add(cx, base + 0.45, cz, 1, 0.9, 1, rgb(0x6d6258));
-  });
-  solid.add(x, base + 2, z, 4, 4, 4, BARK);
-
-  const bottom = 3;
-  const layers = treeHeight - bottom;
-  const inside = (dx: number, dz: number, r: number) => Math.hypot(dx, dz) <= r;
-  const radiusOf = (layer: number) => {
-    const taper = 1 - layer / layers;
-    const skirt = 1 - ((layer % 6) / 6) * 0.26;
-    return Math.max(0.5, treeRadius * taper * skirt + 0.3);
-  };
-  const lamps: { x: number; y: number; z: number; color: Rgb }[] = [];
-  for (let layer = 0; layer < layers; layer++) {
-    const r = radiusOf(layer);
-    const y = base + bottom + layer + 0.5;
-    const reach = Math.ceil(r);
-    for (let dx = -reach; dx <= reach; dx++) {
-      for (let dz = -reach; dz <= reach; dz++) {
-        if (!inside(dx, dz, r)) continue;
-        const isEdge = [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1]
-        ].some(([ox, oz]) => !inside(dx + ox, dz + oz, r));
-        const isLid = layer + 1 >= layers || !inside(dx, dz, radiusOf(layer + 1));
-        if (!isEdge && !isLid) continue;
-        solid.add(x + dx, y, z + dz, 1, 1, 1, random.chance(0.4) ? LEAF_LIGHT : LEAF);
-        for (const [ox, oz] of [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1]
-        ]) {
-          if (inside(dx + ox, dz + oz, r)) continue;
-          for (let i = 0; i < 5; i++) {
-            const slide = random.range(-0.45, 0.45);
-            lamps.push({
-              x: x + dx + ox * 0.55 + oz * slide,
-              y: y + random.range(-0.45, 0.45),
-              z: z + dz + oz * 0.55 + ox * slide,
-              color: random.pick(PARTY)
-            });
-          }
-        }
-      }
-    }
-  }
-  for (const lamp of lamps) bulb(world, lamp.x, lamp.y, lamp.z, 0.2, lamp.color, 1.6, 60 / lamps.length);
-
-  // 幹を巻くように上る金のリボン
-  const turns = 7;
-  const steps = 2400;
-  for (let i = 0; i < steps; i++) {
-    const t = i / steps;
-    const r = (treeRadius + 0.9) * (1 - t) + 0.6;
-    const angle = t * turns * Math.PI * 2;
-    bulb(world, x + Math.cos(angle) * r, base + bottom + t * layers, z + Math.sin(angle) * r, 0.22, GOLD, 1.8, 0.004);
-  }
-
-  const top = base + treeHeight + 2.4;
-  const star: Rgb = [2.2, 1.35, 0.35];
-  glow.add(x, top, z, 1.6, 5.6, 1.6, star);
-  glow.add(x, top, z, 5.6, 1.6, 1.6, star);
-  glow.add(x, top, z, 1.6, 1.6, 5.6, star);
-
-  // 足元のプレゼント箱
-  for (let i = 0; i < 30; i++) {
-    const angle = (i / 30) * Math.PI * 2;
-    const size = random.range(0.9, 2);
-    const gx = x + Math.cos(angle) * (treeRadius + 0.4);
-    const gz = z + Math.sin(angle) * (treeRadius + 0.4);
-    const color = random.pick(PARTY);
-    solid.add(gx, base + 0.9 + size / 2, gz, size, size, size, color);
-    solid.add(gx, base + 0.9 + size / 2, gz, size * 1.03, size * 1.03, size * 0.22, rgb(0xfff2d8));
-  }
-
-  plaza.poles.forEach(([px, pz], index) => {
-    const poleBase = groundAt(world, px, pz);
-    solid.add(px, poleBase + 2.6, pz, 0.22, 5.2, 0.22, METAL);
-    block(grid, px - 0.4, pz - 0.4, px + 0.4, pz + 0.4);
-    const direction = new Vector3(px - x, 0, pz - z).normalize();
-    const height = base + treeHeight * 0.42;
-    const from = new Vector3(x + direction.x * treeRadius * 0.6, height, z + direction.z * treeRadius * 0.6);
-    const to = new Vector3(px, poleBase + 5.2, pz);
-    string(world, from, to, 2.4, 0.5, (i) => PARTY[(i + index) % PARTY.length], 1.6);
-  });
-  wash(world, x, z, 42, WARM, 0.05);
-};
-
 /** 針金の箱に電球を付けた、光るギフトボックス */
 const addLightBoxes = (world: World) => {
   PLAN.lightBoxes.forEach(({ x, z, size }, index) => {
@@ -302,62 +203,14 @@ const addGarlands = (world: World) => {
   }
 };
 
-const STALL_SIGNS = ['ホットワイン', '焼き栗', 'ココア', '焼き菓子'];
-
-/** クリスマスマーケットの屋台 */
-const addStalls = (world: World) => {
-  PLAN.stalls.forEach(({ x, z, facing: [nx, nz] }, index) => {
-    const base = groundAt(world, x, z);
-    const { solid, glow } = world;
-    const wide = 3.4;
-    const deep = 2.2;
-    const sx = nx === 0 ? wide : deep;
-    const sz = nx === 0 ? deep : wide;
-    block(world.grid, x - sx / 2, z - sz / 2, x + sx / 2, z + sz / 2);
-    const put = (out: number, y: number, width: number, height: number, depth: number, color: Rgb, isGlow = false) => {
-      const batch = isGlow ? glow : solid;
-      batch.add(
-        x + nx * out,
-        base + y,
-        z + nz * out,
-        nx === 0 ? width : depth,
-        height,
-        nx === 0 ? depth : width,
-        color
-      );
-    };
-    put(0, 0.55, wide, 1.1, deep, WOOD);
-    put(-0.8, 1.7, wide, 1.4, 0.4, WOOD);
-    put(-0.55, 1.75, wide - 0.3, 1, 0.06, rgb(0xffc070, 1.1), true);
-    for (let i = 0; i < 6; i++) {
-      const offset = (i - 2.5) * (wide / 6 + 0.06);
-      const along = nx === 0 ? [offset, 0] : [0, offset];
-      const size = wide / 6 + 0.06;
-      solid.add(
-        x + along[0] + nx * 0.2,
-        base + 2.75,
-        z + along[1] + nz * 0.2,
-        nx === 0 ? size : deep + 0.7,
-        0.35,
-        nx === 0 ? deep + 0.7 : size,
-        rgb(i % 2 === 0 ? 0xb8262e : 0xf2ece0)
-      );
-      bulb(world, x + along[0] + nx * 1.55, base + 2.5, z + along[1] + nz * 1.55, 0.13, WARM, 2.4, 0.16);
-    }
-    const text = STALL_SIGNS[index % STALL_SIGNS.length];
-    const look = { text, background: '#4a2413', color: '#ffe7bd' };
-    world.signs.add(look, x + nx * 1.13, base + 0.6, z + nz * 1.13, 2.4, 0.6, [nx, nz]);
-  });
-};
-
 export const addIlluminations = (world: World) => {
   wash(world, -134, 0, 20, WARM, 0.35);
   addAvenue(world);
   addBlossoms(world);
   addTunnel(world);
-  addPlaza(world);
+  addSquare(world);
   addLightBoxes(world);
   addSmallTrees(world);
   addGarlands(world);
-  addStalls(world);
+  addMarket(world);
 };

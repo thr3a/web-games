@@ -5,6 +5,7 @@ import { type Finish, PATTERN } from './meshes';
 import { PALE_GOLD } from './palette';
 import type { Random } from './random';
 import { TAU } from './shapes';
+import { ACT } from './show';
 import { bulb, type World } from './world';
 
 /** 街並みの種類。光の色に合わせて、場所ごとに変える */
@@ -97,7 +98,8 @@ const addWreath = ({ face, put, world, random }: Tools, u: number, y: number, ra
     const [x, z] = face.at(u + Math.cos(angle) * out, 0.36);
     const spot = y + Math.sin(angle) * out;
     put(u + Math.cos(angle) * out, spot, 0.27, 0.17, 0.17, 0.14, random.chance(0.5) ? HEDGE : rgb(0x28492f), PLASTER);
-    if (i % 2 === 0) bulb(world, x + nx * 0.02, spot, z + nz * 0.02, 0.045, PALE_GOLD, 1.7, 0.006);
+    if (i % 2 === 0)
+      bulb(world, x + nx * 0.02, spot, z + nz * 0.02, 0.045, PALE_GOLD, 1.7, 0.006, undefined, ACT.square);
   }
   put(u, y - radius, 0.36, 0.42, 0.18, 0.1, RED, PLASTER);
   for (const side of [-0.1, 0.1]) put(u + side, y - radius - 0.24, 0.34, 0.12, 0.4, 0.05, RED, PLASTER);
@@ -107,7 +109,7 @@ const addWreath = ({ face, put, world, random }: Tools, u: number, y: number, ra
 const addEaveLights = ({ face, world }: Tools, u0: number, u1: number, y: number, out: number, gap: number) => {
   for (let u = u0 + gap / 2; u < u1; u += gap) {
     const [x, z] = face.at(u, out);
-    bulb(world, x, y, z, 0.05, PALE_GOLD, 1.8, 0.012);
+    bulb(world, x, y, z, 0.05, PALE_GOLD, 1.8, 0.012, undefined, ACT.square);
   }
 };
 

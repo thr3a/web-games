@@ -1,6 +1,7 @@
 import type { Vector3 } from 'three';
 import type { Rgb } from './boxes';
 import { cellAt } from './grid';
+import type { Act } from './show';
 import { bulb, type World } from './world';
 
 export const TAU = Math.PI * 2;
@@ -47,12 +48,13 @@ export const floorBulb = (
   size: number,
   color: Rgb,
   strength: number,
-  power: number
+  power: number,
+  act?: Act
 ) => {
   const { grid } = world;
   const cell = cellAt(grid, x, z);
   if (cell < 0 || grid.kind[cell] === null || grid.blocked[cell] || grid.height[cell] !== 0) return;
-  bulb(world, x, 0.04, z, size, color, strength, power);
+  bulb(world, x, 0.04, z, size, color, strength, power, undefined, act);
 };
 
 /** 2点の間に、まっすぐ電球を並べる */

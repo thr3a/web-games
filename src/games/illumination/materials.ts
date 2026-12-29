@@ -9,6 +9,7 @@ import {
 } from 'three';
 import { THIN_DISTANCE, THIN_FLOOR } from './bulbs';
 import type { Grid } from './grid';
+import { hushChunk, performChunk, type Show } from './show';
 
 export const FOG_COLOR = new Color(0x091128);
 /** 電球が届かない所の、夜の青い明るさ */
@@ -27,13 +28,15 @@ export const fogChunk = /* glsl */ `
 `;
 
 /** 光の地図で照らされる箱の材質。noise はマイクラ風のざらつきの強さ */
-export const createSolidMaterial = (grid: Grid, light: DataTexture, noise: number) =>
+export const createSolidMaterial = (grid: Grid, light: DataTexture, noise: number, show: Show) =>
   new ShaderMaterial({
     uniforms: {
       lightMap: { value: light },
       area: { value: new Vector4(grid.minX, grid.minZ, grid.width, grid.depth) },
       ambient: { value: new Color(...AMBIENT) },
       noiseAmount: { value: noise },
+      hush: show.uniforms.hush,
+      hushArea: show.uniforms.hushArea,
       fogTint: { value: FOG_COLOR },
       fogDensity: { value: FOG_DENSITY }
     },
@@ -58,6 +61,7 @@ export const createSolidMaterial = (grid: Grid, light: DataTexture, noise: numbe
       varying vec3 vNormal;
       varying vec3 vColor;
       ${fogChunk}
+      ${hushChunk}
       float hash(vec3 p) {
         p = fract(p * 0.3183099 + 0.1);
         p *= 17.0;
@@ -69,6 +73,7 @@ export const createSolidMaterial = (grid: Grid, light: DataTexture, noise: numbe
         // 壁の内側ではなく、壁の少し手前の明るさを拾う
         vec2 spot = vWorld.xz + n.xz * 0.7;
         vec4 light = texture2D(lightMap, (spot - area.xy) / area.zw);
+        light.rgb *= hushAt(vWorld.xz);
         float vertical = (vWorld.y - light.a) / 8.0;
         float reach = 1.0 / (1.0 + vertical * vertical * 2.0);
         float shade = n.y > 0.5 ? 1.0 : (n.y < -0.5 ? 0.55 : (abs(n.x) > abs(n.z) ? 0.86 : 0.74));
@@ -115,7 +120,7 @@ export const createGlowMaterial = () =>
   });
 
 /** 電球の材質。光の芯のまわりに、にじみを重ねて描く */
-export const createBulbMaterial = () =>
+export const createBulbMaterial = (show: Show) =>
   new ShaderMaterial({
     // 芯は後ろを隠し、にじみは後ろに足し合わせる
     blending: CustomBlending,
@@ -127,6 +132,7 @@ export const createBulbMaterial = () =>
       minAngle: { value: MIN_ANGLE },
       time: { value: 0 },
       gain: { value: 1 },
+      show: show.uniforms.show,
       fogTint: { value: FOG_COLOR },
       fogDensity: { value: FOG_DENSITY * 0.7 }
     },
@@ -136,11 +142,12 @@ export const createBulbMaterial = () =>
       uniform float gain;
       attribute vec4 spot;
       attribute vec3 tint;
-      attribute vec3 blink;
+      attribute vec4 blink;
       varying vec3 vTint;
       varying vec2 vCorner;
       varying float vDistance;
       varying float vNear;
+      ${performChunk}
       void main() {
         vec3 toEye = cameraPosition - spot.xyz;
         vDistance = length(toEye);
@@ -155,7 +162,7 @@ export const createBulbMaterial = () =>
         float level = 1.0 - blink.z * (0.5 + 0.5 * sin(time * blink.y + blink.x));
         // 間引いた分は、残りの電球を明るくして補う
         float share = clamp(${THIN_DISTANCE.toFixed(1)} / vDistance, ${THIN_FLOOR.toFixed(2)}, 1.0);
-        vTint = tint * gain * level * pow(spot.w * 1.15 / size, 0.7) / sqrt(share);
+        vTint = perform(tint * level, spot.xyz, blink.w, spot.x * 71.3 + spot.y * 37.7 + spot.z * 53.9) * gain * pow(spot.w * 1.15 / size, 0.7) / sqrt(share);
         vCorner = position.xy * 2.0 * spread;
         gl_Position = projectionMatrix * view;
       }
