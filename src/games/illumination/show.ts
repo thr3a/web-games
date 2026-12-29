@@ -2,7 +2,14 @@ import { Vector3, Vector4 } from 'three';
 import { PLAN } from './plan';
 
 /** ショーでの電球の役割。0 はショーに加わらない */
-export const ACT = { none: 0, floor: 1, tree: 2, square: 3 } as const;
+export const ACT = {
+  none: 0,
+  floor: 1,
+  tree: 2,
+  square: 3,
+  /** 青いトンネルの渦に合わせて光る。ショーには加わらない */
+  swirl: 4
+} as const;
 export type Act = (typeof ACT)[keyof typeof ACT];
 
 /** 最初の開演までの秒数と、開演から次の開演までの秒数 */
@@ -30,6 +37,8 @@ export type Show = {
     hush: { value: Vector3 };
     /** ショーに合わせて明るさを変える範囲 */
     hushArea: { value: Vector4 };
+    /** 青いトンネルの渦を回す時計。渦がない場所では負 */
+    swirl: { value: number };
   };
   update: (time: number) => void;
 };
@@ -39,9 +48,11 @@ export const createShow = (): Show => {
   const { x0, z0, x1, z1 } = PLAN.square;
   const show = { value: -1 };
   const hush = { value: new Vector3(1, 1, 1) };
+  const swirl = { value: -1 };
   return {
-    uniforms: { show, hush, hushArea: { value: new Vector4(x0, z0, x1, z1) } },
+    uniforms: { show, hush, hushArea: { value: new Vector4(x0, z0, x1, z1) }, swirl },
     update: (time) => {
+      swirl.value = time;
       const since = time < FIRST ? -1 : (time - FIRST) % EVERY;
       show.value = since > LENGTH ? -1 : since;
       if (show.value < 0) {
@@ -83,7 +94,7 @@ export const performChunk = /* glsl */ `
     return exp(-(distance * distance) / (width * width));
   }
   vec3 perform(vec3 color, vec3 spot, float act, float seed) {
-    if (show < 0.0 || act < 0.5) return color;
+    if (show < 0.0 || act < 0.5 || act > 3.5) return color;
     vec2 away = spot.xz - vec2(${x.toFixed(1)}, ${z.toFixed(1)});
     float radius = length(away);
     float angle = atan(away.y, away.x);

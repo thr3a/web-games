@@ -178,7 +178,8 @@ export const PLAN = {
     treeHeight: 10.5,
     gateX: -117
   },
-  tunnel: { z: 88, x0: -114, x1: -3, radius: 8 },
+  /** wall は垂直な壁の高さ。その上に半円の天井を載せる */
+  tunnel: { z: 88, x0: -114, x1: -3, radius: 8, wall: 2.4 },
   plaza: {
     x: 30,
     z: 0,

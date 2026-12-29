@@ -1,8 +1,16 @@
+import type { Object3D } from 'three';
 import { addSkyline } from '../buildings';
 import { type Actor, createFigureMesh, passerbyParts } from '../figures';
 import { cellAt, createGrid, eachCell, type Grid, type Kind, nearestFloor } from '../grid';
 import { addGround, createWorld, finishWorld, type Stage } from '../stage';
 import type { World } from '../world';
+
+/** 毎フレーム形や色を変える部分 */
+export type Moving = {
+  group: Object3D;
+  update: (delta: number, playerX: number, playerZ: number) => void;
+  dispose: () => void;
+};
 
 /** マップに入れるか検討中の光。原点を中心に、1案だけを単独の広場に置く */
 export type Exhibit = {
@@ -17,6 +25,8 @@ export type Exhibit = {
   /** 床の高さ。省略時は平ら */
   heightAt?: (x: number, z: number) => number;
   build: (world: World) => void;
+  /** 電球の瞬きだけでは表せない動きがあるときに使う */
+  createMoving?: () => Moving;
 };
 
 /** 展示用の広場の一辺 */
@@ -64,16 +74,22 @@ export const createExhibitStage = (exhibit: Exhibit): Stage => {
   const figures = createFigureMesh(onlookers, actorMaterial);
   figures.update();
   group.add(figures.mesh);
+  const moving = exhibit.createMoving?.();
+  if (moving) group.add(moving.group);
   return {
     group,
     grid,
     actorMaterial,
     start: exhibit.start,
     overview: exhibit.overview,
-    update: tick,
+    update: (delta, playerX, playerZ) => {
+      tick(delta);
+      moving?.update(delta, playerX, playerZ);
+    },
     prepare,
     beforeRender,
     dispose: () => {
+      moving?.dispose();
       figures.dispose();
       dispose();
     }

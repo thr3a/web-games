@@ -10,6 +10,7 @@ import {
 import { THIN_DISTANCE, THIN_FLOOR } from './bulbs';
 import type { Grid } from './grid';
 import { hushChunk, performChunk, type Show } from './show';
+import { swirlChunk } from './swirl';
 
 export const FOG_COLOR = new Color(0x091128);
 /** 電球が届かない所の、夜の青い明るさ */
@@ -37,6 +38,7 @@ export const createSolidMaterial = (grid: Grid, light: DataTexture, noise: numbe
       noiseAmount: { value: noise },
       hush: show.uniforms.hush,
       hushArea: show.uniforms.hushArea,
+      swirl: show.uniforms.swirl,
       fogTint: { value: FOG_COLOR },
       fogDensity: { value: FOG_DENSITY }
     },
@@ -62,6 +64,7 @@ export const createSolidMaterial = (grid: Grid, light: DataTexture, noise: numbe
       varying vec3 vColor;
       ${fogChunk}
       ${hushChunk}
+      ${swirlChunk}
       float hash(vec3 p) {
         p = fract(p * 0.3183099 + 0.1);
         p *= 17.0;
@@ -73,7 +76,7 @@ export const createSolidMaterial = (grid: Grid, light: DataTexture, noise: numbe
         // 壁の内側ではなく、壁の少し手前の明るさを拾う
         vec2 spot = vWorld.xz + n.xz * 0.7;
         vec4 light = texture2D(lightMap, (spot - area.xy) / area.zw);
-        light.rgb *= hushAt(vWorld.xz);
+        light.rgb *= hushAt(vWorld.xz) * swirlAt(vec3(vWorld.x, 0.0, vWorld.z));
         float vertical = (vWorld.y - light.a) / 8.0;
         float reach = 1.0 / (1.0 + vertical * vertical * 2.0);
         float shade = n.y > 0.5 ? 1.0 : (n.y < -0.5 ? 0.55 : (abs(n.x) > abs(n.z) ? 0.86 : 0.74));
@@ -133,6 +136,7 @@ export const createBulbMaterial = (show: Show) =>
       time: { value: 0 },
       gain: { value: 1 },
       show: show.uniforms.show,
+      swirl: show.uniforms.swirl,
       fogTint: { value: FOG_COLOR },
       fogDensity: { value: FOG_DENSITY * 0.7 }
     },
@@ -148,6 +152,7 @@ export const createBulbMaterial = (show: Show) =>
       varying float vDistance;
       varying float vNear;
       ${performChunk}
+      ${swirlChunk}
       void main() {
         vec3 toEye = cameraPosition - spot.xyz;
         vDistance = length(toEye);
@@ -160,9 +165,10 @@ export const createBulbMaterial = (show: Show) =>
         view.xy += position.xy * 2.0 * size * spread;
         // 大きく描いた分だけ暗くして、遠くの光の塊が白く飛ぶのを防ぐ
         float level = 1.0 - blink.z * (0.5 + 0.5 * sin(time * blink.y + blink.x));
+        vec3 lit = blink.w > 3.5 ? swirlBulb(tint, spot.xyz, blink.z) : tint * level;
         // 間引いた分は、残りの電球を明るくして補う
         float share = clamp(${THIN_DISTANCE.toFixed(1)} / vDistance, ${THIN_FLOOR.toFixed(2)}, 1.0);
-        vTint = perform(tint * level, spot.xyz, blink.w, spot.x * 71.3 + spot.y * 37.7 + spot.z * 53.9) * gain * pow(spot.w * 1.15 / size, 0.7) / sqrt(share);
+        vTint = perform(lit, spot.xyz, blink.w, spot.x * 71.3 + spot.y * 37.7 + spot.z * 53.9) * gain * pow(spot.w * 1.15 / size, 0.7) / sqrt(share);
         vCorner = position.xy * 2.0 * spread;
         gl_Position = projectionMatrix * view;
       }
