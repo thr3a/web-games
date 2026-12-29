@@ -43,7 +43,7 @@ export const hill = (x: number, z: number) => {
   const west = 2.2 * Math.exp(-(((x + 99) / 9) ** 2) - ((z - 33) / 10) ** 2);
   const east = 2.4 * Math.exp(-(((x + 47) / 9) ** 2) - ((z - 59) / 9) ** 2);
   // 急な坂では、後ろのカメラが花に埋もれるため、なだらかにする
-  return Math.round((summit + west + east) * edge * edge * (3 - 2 * edge) * 4) / 4;
+  return (summit + west + east) * edge * edge * (3 - 2 * edge);
 };
 
 /** 始点から離れるほど上る階段 */

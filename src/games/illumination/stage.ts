@@ -120,7 +120,8 @@ export const addGround = (world: World, pavingAt?: PavingAt) => {
   const covered = pavingAt ? layStone(world, pavingAt) : null;
   const lay = (cell: number, x: number, z: number, size: number) => {
     const kind = grid.kind[cell];
-    if (kind === null || covered?.[cell]) return;
+    // 草地は、起伏をなめらかにして別に敷く
+    if (kind === null || covered?.[cell] || (covered && kind === 'garden')) return;
     const height = grid.height[cell];
     const tone = (Math.floor(x / 2) + Math.floor(z / 2)) & 1;
     solid.add(x, (height - 1.5) / 2, z, size, height + 1.5, size, PAVING[kind][tone]);

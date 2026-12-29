@@ -1,6 +1,8 @@
-import type { Rgb } from './boxes';
+import { Vector3 } from 'three';
+import { type Rgb, rgb } from './boxes';
 import { block } from './grid';
-import { GOLD, METAL, PARTY, WARM } from './palette';
+import { type Finish, PATTERN } from './meshes';
+import { GOLD, PARTY, WARM } from './palette';
 import { PLAN } from './plan';
 import { floorBulb, TAU } from './shapes';
 import { bulb, type World, wash } from './world';
@@ -11,7 +13,12 @@ const [RED, GREEN, AZURE, AMBER, ROSE] = PARTY;
 const GATE_SCALE = 0.75;
 const CATHEDRAL_SCALE = 0.8;
 /** 電球の間隔 */
-const GAP = 0.19;
+const GAP = 0.135;
+/** 光を留める、白く塗った木の骨組み */
+const LATTICE = rgb(0xcfc2ac);
+const LATTICE_FINISH: Finish = { pattern: PATTERN.plain, gloss: 0.15, metal: 0 };
+/** 光の波が、広場の側から大聖堂へ進む速さ（ラジアン毎秒） */
+const PROCESSION = 1.2;
 
 /** 1枚の光の壁に絵を描く筆。x は中央から横、y は床からの高さで、どちらも拡大前の寸法 */
 type Brush = {
@@ -26,10 +33,24 @@ type Brush = {
 };
 
 /** 光の壁は東西の道をまたぐので、壁の横方向を南北に取る */
-const createBrush = (world: World, wallX: number, scale: number, power: number): Brush => {
+const createBrush = (world: World, wallX: number, scale: number, power: number, size: number): Brush => {
   const axis = PLAN.cathedral.z;
   const dot = (x: number, y: number, color: Rgb) => {
-    if (y > 0.1) bulb(world, wallX, y * scale, axis + x * scale, 0.12, color, color === WARM ? 0.62 : 0.95, power);
+    if (y <= 0.1) return;
+    const blink = [wallX * 0.2 - Math.hypot(x, y - 14) * 0.12, PROCESSION, 0.3] as const;
+    const strength = color === WARM ? 1.5 : 2.7;
+    bulb(world, wallX, y * scale, axis + x * scale, size, color, strength, power, blink);
+  };
+  /** 電球の列の後ろに通す細い骨 */
+  const rib = (points: readonly (readonly [number, number])[]) => {
+    const spots = points.map(([x, y]) => new Vector3(wallX - 0.07, Math.max(0, y) * scale, axis + x * scale));
+    world.mesh.tube(
+      spots,
+      spots.map(() => 0.045),
+      5,
+      LATTICE,
+      LATTICE_FINISH
+    );
   };
   return {
     arc: (x, y, radius, from, to, color, gap = GAP) => {
@@ -38,13 +59,25 @@ const createBrush = (world: World, wallX: number, scale: number, power: number):
         const angle = from + ((to - from) * i) / count;
         dot(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, color);
       }
+      if (radius < 1) return;
+      const steps = Math.max(6, Math.round(radius * Math.abs(to - from) * 1.6));
+      rib(
+        Array.from({ length: steps + 1 }, (_, i) => {
+          const angle = from + ((to - from) * i) / steps;
+          return [x + Math.cos(angle) * radius, y + Math.sin(angle) * radius] as const;
+        })
+      );
     },
     line: (x0, y0, x1, y1, color) => {
       const count = Math.max(1, Math.round((Math.hypot(x1 - x0, y1 - y0) * scale) / GAP));
       for (let i = 0; i <= count; i++) dot(x0 + ((x1 - x0) * i) / count, y0 + ((y1 - y0) * i) / count, color);
+      rib([
+        [x0, y0],
+        [x1, y1]
+      ]);
     },
     flower: (x, y, radius, petals, color) => {
-      const count = Math.round(radius * petals * 9 * scale);
+      const count = Math.round(radius * petals * 12 * scale);
       for (let i = 0; i < count; i++) {
         const angle = (i / count) * TAU;
         const out = radius * (0.35 + 0.65 * Math.abs(Math.cos((angle * petals) / 2)));
@@ -53,7 +86,8 @@ const createBrush = (world: World, wallX: number, scale: number, power: number):
     },
     post: (x, height, thickness) => {
       const tall = height * scale;
-      world.solid.add(wallX - 0.15, tall / 2, axis + x * scale, thickness, tall, thickness, METAL);
+      const z = axis + x * scale;
+      world.mesh.box(wallX - 0.18, tall / 2, z, thickness, tall, thickness, LATTICE, LATTICE_FINISH);
     },
     shut: (x0, x1) => block(world.grid, wallX - 0.5, axis + x0 * scale, wallX + 0.5, axis + x1 * scale)
   };
@@ -65,7 +99,7 @@ const SPRING = 7;
 
 /** くぐって進む、レース細工のようなアーチ */
 const addGate = (world: World, wallX: number, index: number) => {
-  const brush = createBrush(world, wallX, GATE_SCALE, 0.004);
+  const brush = createBrush(world, wallX, GATE_SCALE, 0.0028, 0.075);
   const accents = [RED, GREEN, AZURE, ROSE];
   const main = accents[index % accents.length];
   const sub = accents[(index + 1) % accents.length];
@@ -108,7 +142,7 @@ const addGate = (world: World, wallX: number, index: number) => {
 
 /** 突き当たりにそびえる、薔薇窓の大聖堂 */
 const addFacade = (world: World, wallX: number) => {
-  const brush = createBrush(world, wallX, CATHEDRAL_SCALE, 0.007);
+  const brush = createBrush(world, wallX, CATHEDRAL_SCALE, 0.005, 0.105);
   const cy = 21;
   for (const radius of [15, 14.6, 10.4, 10, 5.2, 4.8, 1.4]) brush.arc(0, cy, radius, 0, TAU, WARM);
   brush.flower(0, cy, 4.6, 12, RED);
@@ -169,9 +203,9 @@ export const addCathedral = (world: World) => {
   });
   addFacade(world, x);
   // 門の間の床に、石畳の目地のような金の格子を敷く
-  for (let along = x + 3; along < gateXs[gateXs.length - 1] + 6; along += 0.4) {
-    for (const side of [-4.8, -4.5, 4.5, 4.8]) floorBulb(world, along, z + side, 0.1, GOLD, 1.3, 0.02);
+  for (let along = x + 3; along < gateXs[gateXs.length - 1] + 6; along += 0.28) {
+    for (const side of [-4.8, -4.5, 4.5, 4.8]) floorBulb(world, along, z + side, 0.05, GOLD, 1.7, 0.014);
     const wave = Math.sin((along - x) * 0.739) * 3.8;
-    for (const side of [wave, -wave]) floorBulb(world, along, z + side, 0.1, AMBER, 1.3, 0.02);
+    for (const side of [wave, -wave]) floorBulb(world, along, z + side, 0.05, AMBER, 1.7, 0.014);
   }
 };

@@ -20,6 +20,10 @@ export type KeyakiLook = {
   spread?: number;
   /** 電球の間隔。大きいほどまばらに巻く */
   winding?: number;
+  /** 幹と枝の太さの倍率 */
+  girth?: number;
+  /** 電球の大きさの倍率 */
+  lamp?: number;
 };
 
 const BARK_TONE = rgb(0x6b5645);
@@ -130,7 +134,7 @@ const wrap = (random: Random, { points, radii }: Limb, winding: number, place: (
 /** 電球を巻いた、葉の落ちたケヤキ */
 export const addKeyaki = (world: World, random: Random, x: number, z: number, look: KeyakiLook) => {
   const { mesh, grid } = world;
-  const { spread = 1, winding = 1 } = look;
+  const { spread = 1, winding = 1, girth = 1, lamp: lampSize = 1 } = look;
   const base = groundAt(world, x, z);
   const cx = Math.floor(x) + 0.5;
   const cz = Math.floor(z) + 0.5;
@@ -144,7 +148,10 @@ export const addKeyaki = (world: World, random: Random, x: number, z: number, lo
     const over = value - (limit - 1.2);
     return over <= 0 ? value : limit - 1.2 / (1 + over / 1.2);
   };
-  for (const { points } of limbs) {
+  for (const { points, radii } of limbs) {
+    radii.forEach((radius, i) => {
+      radii[i] = radius * girth;
+    });
     for (const point of points) {
       point.set(cx + point.x * scale * spread, base + point.y * scale, cz + point.z * scale * spread);
       point.z = -settle(-settle(point.z, look.maxZ), -look.minZ);
@@ -165,7 +172,7 @@ export const addKeyaki = (world: World, random: Random, x: number, z: number, lo
       lamp.x,
       lamp.y,
       lamp.z,
-      random.range(0.042, 0.058),
+      random.range(0.042, 0.058) * lampSize,
       color,
       random.range(1.5, 2.6),
       2.6 / lamps.length,

@@ -3,7 +3,7 @@ import { addAvenue, isStation } from './avenue';
 import { type Rgb, rgb } from './boxes';
 import { block } from './grid';
 import { addMarket } from './market';
-import { BARK, LEAF, METAL, PARTY, WARM } from './palette';
+import { BARK, LEAF, PARTY, WARM } from './palette';
 import { type Facing, PLAN } from './plan';
 import { addSquare } from './square';
 import { addTunnel } from './tunnel';
@@ -24,72 +24,6 @@ const string = (
     const t = i / count;
     const point = from.clone().lerp(to, t);
     bulb(world, point.x, point.y - sag * 4 * t * (1 - t), point.z, 0.13, colorAt(i), 1.7, power / count);
-  }
-};
-
-/** 葉の落ちた木の枝に、電球を巻き付けた並木 */
-export const wrappedTree = (
-  world: World,
-  x: number,
-  z: number,
-  height: number,
-  main: Rgb,
-  accent: Rgb,
-  /** 電球の間隔 */
-  gap: number
-) => {
-  const { random, solid, grid } = world;
-  const base = groundAt(world, x, z);
-  const cx = Math.floor(x) + 0.5;
-  const cz = Math.floor(z) + 0.5;
-  block(grid, cx - 0.5, cz - 0.5, cx + 0.5, cz + 0.5);
-  solid.add(cx, base + 0.12, cz, 1.5, 0.24, 1.5, METAL);
-
-  const fork = height * 0.32;
-  solid.add(cx, base + fork / 2, cz, 0.42, fork, 0.42, BARK);
-  const lamps: Vector3[] = [];
-  for (let y = 0.5; y < fork; y += 0.11) {
-    const angle = y * 9;
-    lamps.push(new Vector3(cx + Math.cos(angle) * 0.29, base + y, cz + Math.sin(angle) * 0.29));
-  }
-
-  const branches = 11;
-  for (let i = 0; i < branches; i++) {
-    const angle = (i / branches) * Math.PI * 2 + random.range(-0.2, 0.2);
-    const spread = height * random.range(0.2, 0.36);
-    const top = height * random.range(0.76, 1);
-    const start = new Vector3(cx, base + fork * random.range(0.85, 1), cz);
-    const middle = new Vector3(
-      cx + Math.cos(angle) * spread * 0.45,
-      base + fork + (top - fork) * 0.5,
-      cz + Math.sin(angle) * spread * 0.45
-    );
-    const end = new Vector3(cx + Math.cos(angle) * spread, base + top, cz + Math.sin(angle) * spread);
-    const twigAngle = angle + random.range(-0.9, 0.9);
-    const twig = middle
-      .clone()
-      .add(new Vector3(Math.cos(twigAngle) * spread * 0.6, (top - fork) * 0.32, Math.sin(twigAngle) * spread * 0.6));
-    const lines: [Vector3, Vector3, number][] = [
-      [start, middle, 0.18],
-      [middle, end, 0.1],
-      [middle, twig, 0.08]
-    ];
-    for (const [from, to, thickness] of lines) {
-      solid.stick(from, to, thickness, BARK);
-      const count = Math.round(from.distanceTo(to) / gap);
-      for (let k = 1; k <= count; k++) {
-        const jitter = () => random.range(-0.1, 0.1);
-        lamps.push(
-          from
-            .clone()
-            .lerp(to, k / count)
-            .add(new Vector3(jitter(), jitter(), jitter()))
-        );
-      }
-    }
-  }
-  for (const lamp of lamps) {
-    bulb(world, lamp.x, lamp.y, lamp.z, 0.085, random.chance(0.25) ? accent : main, 1.7, 2.1 / lamps.length);
   }
 };
 

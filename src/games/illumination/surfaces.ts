@@ -161,6 +161,21 @@ export const createSurfaceMaterial = (grid: Grid, light: Texture, around: Surrou
           gl_FragColor = vec4(applyFog(color, distanceToEye), 1.0);
           return;
         }
+        if (pattern == 11.0) {
+          // 冬枯れの混じる短い草と、踏み固められた砂利の小道
+          vec2 spot = vWorld.xz;
+          float near = 1.0 - smoothstep(5.0, 28.0, distanceToEye);
+          float blade = noise(spot * vec2(46.0, 13.0) + noise(spot * 4.0) * 4.0);
+          float patchy = noise(spot * 0.55) * 0.6 + noise(spot * 2.3) * 0.4;
+          vec3 grass = mix(vTone, vec3(0.2, 0.17, 0.08), patchy * 0.55) * mix(1.0, 0.45 + blade * 1.1, near);
+          float pebble = hash(floor(spot * 26.0));
+          vec3 gravel = vec3(0.3, 0.26, 0.2) * (0.75 + 0.5 * mix(0.5, pebble, near));
+          float path = smoothstep(0.35, 0.65, gloss + (noise(spot * 5.0) - 0.5) * 0.35);
+          vec3 bump = vec3(blade - 0.5, 0.0, noise(spot * 30.0) - 0.5) * 0.5 * near;
+          vec3 color = mix(grass, gravel, path) * gather(vWorld, normalize(n + bump));
+          gl_FragColor = vec4(applyFog(color, distanceToEye), 1.0);
+          return;
+        }
         vec3 side = abs(n.y) > 0.8 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(n.z, 0.0, -n.x));
         vec2 at = abs(n.y) > 0.8 ? vWorld.xz : vec2(dot(vWorld, side), vWorld.y);
         float detail = 1.0 - smoothstep(12.0, 50.0, distanceToEye);

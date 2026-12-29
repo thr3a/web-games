@@ -16,7 +16,9 @@ export const PATTERN = {
   /** 瓦 */
   tile: 9,
   /** モミの葉。gloss は、枝の中の明かりが届く割合 */
-  fir: 10
+  fir: 10,
+  /** 草地。gloss は、土の小道に変わる割合 */
+  grass: 11
 } as const;
 
 /** 質感。gloss は映り込みの鋭さ、metal は金属らしさ（どちらも 0〜1） */
@@ -39,6 +41,17 @@ export type MeshBatch = {
   tube: (points: readonly Vector3[], radii: readonly number[], sides: number, color: Rgb, finish: Finish) => void;
   /** 表だけが見える四角い面。corners は、表から見て反時計回り */
   quad: (corners: readonly [Vector3, Vector3, Vector3, Vector3], color: Rgb, finish: Finish) => void;
+  /** 起伏のある地面。pathAt は 0〜1 で、小道の土がのぞく割合 */
+  terrain: (
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    step: number,
+    heightAt: (x: number, z: number) => number,
+    pathAt: (x: number, z: number) => number,
+    color: Rgb
+  ) => void;
   /** 縦の軸で回した形。profile は [半径, 高さ] の並び */
   lathe: (
     at: Spot3,
@@ -214,6 +227,31 @@ export const createMeshBatch = (zoneAt: (x: number, z: number) => number = () =>
         vertex(buffers, x, y, z, normal.x, normal.y, normal.z, color, extra);
       }
       buffers.indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+    },
+    terrain: (x0, z0, x1, z1, step, heightAt, pathAt, color) => {
+      const buffers = open('surface', (x0 + x1) / 2, (z0 + z1) / 2);
+      const start = buffers.positions.length / 3;
+      const columns = Math.round((x1 - x0) / step);
+      const rows = Math.round((z1 - z0) / step);
+      const normal = new Vector3();
+      for (let row = 0; row <= rows; row++) {
+        for (let column = 0; column <= columns; column++) {
+          const x = x0 + column * step;
+          const z = z0 + row * step;
+          normal
+            .set(heightAt(x - 0.4, z) - heightAt(x + 0.4, z), 0.8, heightAt(x, z - 0.4) - heightAt(x, z + 0.4))
+            .normalize();
+          const extra = [PATTERN.grass, pathAt(x, z), 0, 0] as const;
+          vertex(buffers, x, heightAt(x, z), z, normal.x, normal.y, normal.z, color, extra);
+        }
+      }
+      for (let row = 0; row < rows; row++) {
+        for (let column = 0; column < columns; column++) {
+          const a = start + row * (columns + 1) + column;
+          const b = a + columns + 1;
+          buffers.indices.push(a, b, a + 1, a + 1, b, b + 1);
+        }
+      }
     },
     lathe: ([x, y, z], profile, sides, color, finish) => {
       const buffers = open('surface', x, z);
