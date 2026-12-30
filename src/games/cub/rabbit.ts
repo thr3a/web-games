@@ -1,6 +1,18 @@
 import * as THREE from 'three';
 import { COVER_OUTLINE, COVER_Z, KITTY_CENTER, KITTY_SCALE } from './dims';
-import { clamp, ellipse, lerp, type Point2, polygon, polygonTable, segment, smoothstep, tabulate } from './sdf';
+import {
+  clamp,
+  ellipse,
+  hypot2,
+  hypot3,
+  lerp,
+  type Point2,
+  polygon,
+  polygonTable,
+  segment,
+  smoothstep,
+  tabulate
+} from './sdf';
 
 // 顔の半幅を 1 とし、印刷と浮き彫りで同じ輪郭を使う。絵の座標は下が正。
 type Pen = THREE.Path | CanvasRenderingContext2D;
@@ -92,10 +104,10 @@ const reliefHeight = (u: number, v: number) => {
   const bx = Math.abs(dx * Math.cos(bow.angle) + dy * Math.sin(bow.angle));
   const by = -dx * Math.sin(bow.angle) + dy * Math.cos(bow.angle);
   const loop = loopDistance(bx, by);
-  const knot = Math.hypot(bx, by) - bow.knot;
+  const knot = hypot2(bx, by) - bow.knot;
   const ribbon = Math.min(loop, knot);
   if (ribbon >= 0) return height;
-  const fold = Math.hypot(bx - bow.fold, by) - 0.104;
+  const fold = hypot2(bx - bow.fold, by) - 0.104;
   const raised = 0.166 + dome(loop, 0.17) * 0.03 - dome(fold, 0.055) * 0.045;
   const crest = Math.max(raised, 0.16 + dome(knot, 0.068) * 0.077);
   return lerp(height, crest, dome(ribbon, 0.064));
@@ -118,42 +130,75 @@ const SPOKES = 760;
 // 右は浮き彫り、左は平らな面に顔を印刷する。
 export const createCovers = () => {
   const relief = tabulate(reliefHeight, [RELIEF.left, RELIEF.low], [RELIEF.right, RELIEF.high], 0.0065);
-  return { right: createCover(1, relief), left: createCover(-1) };
+  const plate = createPlate();
+  return { right: createCover(1, plate, relief), left: createCover(-1, plate) };
 };
 
-const createCover = (side: 1 | -1, relief?: (x: number, y: number) => number) => {
+// 傾きを求めるために調べる、頂点とその前後上下の点
+const SLOPE_STEP = 0.0003;
+const AROUND = [
+  [0, 0],
+  [SLOPE_STEP, 0],
+  [-SLOPE_STEP, 0],
+  [0, SLOPE_STEP],
+  [0, -SLOPE_STEP]
+];
+
+// 顔を載せる前の板。左右で同じ形なので、一度だけ計算して使い回す。
+const createPlate = () => {
   const outline = coverCurve().getSpacedPoints(SPOKES);
   const center = { x: -0.255, y: 0.42 };
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const index: number[] = [];
   const edgeFlat = polygonTable(
     outline.slice(0, -1).map(({ x, y }) => [x, y]),
     0.002,
     0.01
   );
-  const heightAt = (x: number, y: number) => {
+  const surfaceAt = (x: number, y: number) => {
     // 縁は丸く落とし、内側に一段くぼんだ面を作ってそこから顔を浮かせる
     const rim = Math.max(0, -edgeFlat(x, y));
     const edge = Math.sqrt(1 - (1 - clamp(rim / 0.007, 0, 1)) ** 2) * 0.007;
     const recess = smoothstep(0.009, 0.015, rim) * 0.0022;
+    return COVER_Z + edge - recess;
+  };
+  const count = (RINGS + 1) * SPOKES;
+  const xs = new Float64Array(count);
+  const ys = new Float64Array(count);
+  const heights = new Float64Array(count * AROUND.length);
+  for (let id = 0; id < count; id++) {
+    const t = Math.floor(id / SPOKES) / RINGS;
+    const { x, y } = outline[id % SPOKES];
+    xs[id] = lerp(center.x, x, t);
+    ys[id] = lerp(center.y, y, t);
+    for (let i = 0; i < AROUND.length; i++) {
+      heights[id * AROUND.length + i] = surfaceAt(xs[id] + AROUND[i][0], ys[id] + AROUND[i][1]);
+    }
+  }
+  return { outline, xs, ys, heights };
+};
+
+const createCover = (
+  side: 1 | -1,
+  { outline, xs, ys, heights }: ReturnType<typeof createPlate>,
+  relief?: (x: number, y: number) => number
+) => {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const index: number[] = [];
+  const reliefAt = (x: number, y: number) => {
     const u = ((x - KITTY_CENTER.x) * side) / KITTY_SCALE;
     const v = (y - KITTY_CENTER.y) / KITTY_SCALE;
     const drawn = u > RELIEF.left && u < RELIEF.right && v > RELIEF.low && v < RELIEF.high;
-    return COVER_Z + edge - recess + (drawn && relief ? relief(u, v) * KITTY_SCALE : 0);
+    return drawn && relief ? relief(u, v) * KITTY_SCALE : 0;
   };
-  const step = 0.0003;
-  for (let ring = 0; ring <= RINGS; ring++) {
-    const t = ring / RINGS;
-    for (let spoke = 0; spoke < SPOKES; spoke++) {
-      const x = lerp(center.x, outline[spoke].x, t);
-      const y = lerp(center.y, outline[spoke].y, t);
-      positions.push(x, y, heightAt(x, y) * side);
-      const slopeX = (heightAt(x + step, y) - heightAt(x - step, y)) / (2 * step);
-      const slopeY = (heightAt(x, y + step) - heightAt(x, y - step)) / (2 * step);
-      const length = Math.hypot(slopeX, slopeY, 1);
-      normals.push(-slopeX / length, -slopeY / length, side / length);
-    }
+  for (let id = 0; id < xs.length; id++) {
+    const x = xs[id];
+    const y = ys[id];
+    const heightAt = (i: number) => heights[id * AROUND.length + i] + reliefAt(x + AROUND[i][0], y + AROUND[i][1]);
+    positions.push(x, y, heightAt(0) * side);
+    const slopeX = (heightAt(1) - heightAt(2)) / (2 * SLOPE_STEP);
+    const slopeY = (heightAt(3) - heightAt(4)) / (2 * SLOPE_STEP);
+    const length = hypot3(slopeX, slopeY, 1);
+    normals.push(-slopeX / length, -slopeY / length, side / length);
   }
   // 車体との隙間をふさぐ側面
   for (let spoke = 0; spoke < SPOKES; spoke++) {

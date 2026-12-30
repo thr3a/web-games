@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, type Sdf } from './sdf';
+import { clamp, hypot3, type Sdf } from './sdf';
 
 export type Bounds = { min: [number, number, number]; max: [number, number, number] };
 
@@ -13,45 +13,92 @@ export const gradient = (sdf: Sdf, x: number, y: number, z: number, step = 0.001
 const CORNERS = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i & 1, (i >> 1) & 1, (i >> 2) & 1]);
 const EDGES = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [1, 2, 4].filter((bit) => !(i & bit)).map((bit) => [i, i | bit]));
 
+// 格子をこの点数ごとの塊に分け、表面から遠い塊は中心の 1 点だけ調べて済ませる
+const BLOCK = 4;
+// 塊の中心の値が、塊の半径のこの倍数より大きければ、表面は塊を通らないとみなす
+const BLOCK_MARGIN = 2.5;
+
+// 格子の各点が形の内側か外側かを調べる。表面の近くだけは正確な値、遠くは符号だけが正しい値になる。
+const sampleGrid = (sdf: Sdf, min: Bounds['min'], [nx, ny, nz]: number[], cell: number) => {
+  const [left, low, back] = min;
+  const values = new Float32Array(nx * ny * nz);
+  const middle = (BLOCK - 1) / 2;
+  const reach = middle * Math.sqrt(3) * cell * BLOCK_MARGIN;
+  for (let i0 = 0; i0 < nx; i0 += BLOCK) {
+    const i1 = Math.min(nx, i0 + BLOCK);
+    for (let j0 = 0; j0 < ny; j0 += BLOCK) {
+      const j1 = Math.min(ny, j0 + BLOCK);
+      for (let k0 = 0; k0 < nz; k0 += BLOCK) {
+        const k1 = Math.min(nz, k0 + BLOCK);
+        const center = sdf(left + (i0 + middle) * cell, low + (j0 + middle) * cell, back + (k0 + middle) * cell);
+        const far = Math.abs(center) > reach;
+        for (let i = i0; i < i1; i++) {
+          for (let j = j0; j < j1; j++) {
+            const row = (i * ny + j) * nz;
+            if (far) {
+              values.fill(center, row + k0, row + k1);
+              continue;
+            }
+            for (let k = k0; k < k1; k++) values[row + k] = sdf(left + i * cell, low + j * cell, back + k * cell);
+          }
+        }
+      }
+    }
+  }
+  return values;
+};
+
 // 形状関数を格子で調べて面を張る（surface nets）。頂点は最後に本来の表面へ寄せる。
 // shade を渡すと、頂点ごとの明るさ（0〜1）を頂点色として付ける。
 export const meshSdf = (sdf: Sdf, { min, max }: Bounds, cell: number, shade?: Sdf) => {
   const [nx, ny, nz] = [0, 1, 2].map((axis) => Math.ceil((max[axis] - min[axis]) / cell) + 1);
   const at = (i: number, j: number, k: number) => (i * ny + j) * nz + k;
-  const values = new Float32Array(nx * ny * nz);
-  for (let i = 0; i < nx; i++) {
-    for (let j = 0; j < ny; j++) {
-      for (let k = 0; k < nz; k++) values[at(i, j, k)] = sdf(min[0] + i * cell, min[1] + j * cell, min[2] + k * cell);
-    }
-  }
+  const values = sampleGrid(sdf, min, [nx, ny, nz], cell);
 
   const positions: number[] = [];
   const ids = new Int32Array(values.length).fill(-1);
   const corner = new Float32Array(8);
+  const offsets = CORNERS.map(([i, j, k]) => at(i, j, k));
+  // 内側の点を 1 とした表。大半の升目は 8 点とも同じ側なので、足し算だけで見分けて飛ばす。
+  const inner = new Uint8Array(values.length);
+  for (let i = 0; i < values.length; i++) if (values[i] < 0) inner[i] = 1;
+  const [alongY, alongX] = [nz, ny * nz];
   for (let i = 0; i < nx - 1; i++) {
     for (let j = 0; j < ny - 1; j++) {
       for (let k = 0; k < nz - 1; k++) {
-        let negative = 0;
-        for (let c = 0; c < 8; c++) {
-          corner[c] = values[at(i + CORNERS[c][0], j + CORNERS[c][1], k + CORNERS[c][2])];
-          if (corner[c] < 0) negative++;
-        }
+        const base = (i * ny + j) * nz + k;
+        const negative =
+          inner[base] +
+          inner[base + 1] +
+          inner[base + alongY] +
+          inner[base + alongY + 1] +
+          inner[base + alongX] +
+          inner[base + alongX + 1] +
+          inner[base + alongX + alongY] +
+          inner[base + alongX + alongY + 1];
         if (negative === 0 || negative === 8) continue;
-        const sum = [0, 0, 0];
+        for (let c = 0; c < 8; c++) corner[c] = values[base + offsets[c]];
+        let sumX = 0;
+        let sumY = 0;
+        let sumZ = 0;
         let count = 0;
-        for (const [a, b] of EDGES) {
+        for (let edge = 0; edge < EDGES.length; edge++) {
+          const a = EDGES[edge][0];
+          const b = EDGES[edge][1];
           if (corner[a] < 0 === corner[b] < 0) continue;
           const t = corner[a] / (corner[a] - corner[b]);
-          for (let axis = 0; axis < 3; axis++) {
-            sum[axis] += CORNERS[a][axis] + (CORNERS[b][axis] - CORNERS[a][axis]) * t;
-          }
+          const from = CORNERS[a];
+          const to = CORNERS[b];
+          sumX += from[0] + (to[0] - from[0]) * t;
+          sumY += from[1] + (to[1] - from[1]) * t;
+          sumZ += from[2] + (to[2] - from[2]) * t;
           count++;
         }
         ids[at(i, j, k)] = positions.length / 3;
         positions.push(
-          min[0] + (i + sum[0] / count) * cell,
-          min[1] + (j + sum[1] / count) * cell,
-          min[2] + (k + sum[2] / count) * cell
+          min[0] + (i + sumX / count) * cell,
+          min[1] + (j + sumY / count) * cell,
+          min[2] + (k + sumZ / count) * cell
         );
       }
     }
@@ -66,24 +113,33 @@ export const meshSdf = (sdf: Sdf, { min, max }: Bounds, cell: number, shade?: Sd
   for (let i = 1; i < nx - 1; i++) {
     for (let j = 1; j < ny - 1; j++) {
       for (let k = 1; k < nz - 1; k++) {
-        const inside = values[at(i, j, k)] < 0;
-        const self = ids[at(i, j, k)];
-        if (inside !== values[at(i + 1, j, k)] < 0) {
+        const base = (i * ny + j) * nz + k;
+        const own = inner[base];
+        if (own === inner[base + alongX] && own === inner[base + alongY] && own === inner[base + 1]) continue;
+        const inside = own === 1;
+        const self = ids[base];
+        if (own !== inner[base + alongX]) {
           quad(ids[at(i, j - 1, k - 1)], ids[at(i, j, k - 1)], self, ids[at(i, j - 1, k)], !inside);
         }
-        if (inside !== values[at(i, j + 1, k)] < 0) {
+        if (own !== inner[base + alongY]) {
           quad(ids[at(i - 1, j, k - 1)], ids[at(i - 1, j, k)], self, ids[at(i, j, k - 1)], !inside);
         }
-        if (inside !== values[at(i, j, k + 1)] < 0) {
+        if (own !== inner[base + 1]) {
           quad(ids[at(i - 1, j - 1, k)], ids[at(i, j - 1, k)], self, ids[at(i - 1, j, k)], !inside);
         }
       }
     }
   }
 
+  // 頂点ごとに何度も呼ぶので、配列を作らずに傾きを求める
+  const step = 0.0012;
   const settle = (p: number) => {
-    const [x, y, z] = [positions[p], positions[p + 1], positions[p + 2]];
-    const [gx, gy, gz] = gradient(sdf, x, y, z);
+    const x = positions[p];
+    const y = positions[p + 1];
+    const z = positions[p + 2];
+    const gx = (sdf(x + step, y, z) - sdf(x - step, y, z)) / (2 * step);
+    const gy = (sdf(x, y + step, z) - sdf(x, y - step, z)) / (2 * step);
+    const gz = (sdf(x, y, z + step) - sdf(x, y, z - step)) / (2 * step);
     const move = clamp(sdf(x, y, z) / Math.max(gx * gx + gy * gy + gz * gz, 0.05), -cell / 2, cell / 2);
     positions[p] = x - gx * move;
     positions[p + 1] = y - gy * move;
@@ -117,7 +173,7 @@ export const meshSdf = (sdf: Sdf, { min, max }: Bounds, cell: number, shade?: Sd
     settle(p);
     const [x, y, z] = [positions[p], positions[p + 1], positions[p + 2]];
     const [gx, gy, gz] = gradient(sdf, x, y, z);
-    const length = Math.hypot(gx, gy, gz) || 1;
+    const length = hypot3(gx, gy, gz) || 1;
     normals[p] = gx / length;
     normals[p + 1] = gy / length;
     normals[p + 2] = gz / length;

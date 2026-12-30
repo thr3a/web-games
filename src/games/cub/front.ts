@@ -5,6 +5,7 @@ import { COLORS, type Materials } from './materials';
 import { meshSdf } from './mesher';
 import {
   extrude,
+  hypot2,
   type Point2,
   polygon,
   polygonTable,
@@ -22,29 +23,34 @@ const radians = (degrees: number) => (degrees * Math.PI) / 180;
 // 操舵軸。上端から車軸へ向かう向き。
 const STEER = { x: 0.392, y: 0.745, dx: 0.416, dy: -0.909 };
 
-const frontWell: Sdf = (x, y, z) => Math.max(Math.hypot(x - FRONT_AXLE.x, y - FRONT_AXLE.y) - 0.3, Math.abs(z) - 0.054);
+const frontWell: Sdf = (x, y, z) => Math.max(hypot2(x - FRONT_AXLE.x, y - FRONT_AXLE.y) - 0.3, Math.abs(z) - 0.054);
 
 const fenderSdf: Sdf = (x, y, z) => {
-  const [dx, dy] = [x - FRONT_AXLE.x, y - FRONT_AXLE.y];
-  const radius = Math.hypot(dx, dy);
+  const dx = x - FRONT_AXLE.x;
+  const dy = y - FRONT_AXLE.y;
+  const radius = hypot2(dx, dy);
   const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
   const turn = angle < -90 ? angle + 360 : angle;
   // 前は細く反らせ、後ろは泥よけとして広げる
   const ridge = 0.302 + 0.016 * smoothstep(80, 45, turn) + 0.03 * smoothstep(140, 200, turn);
   const width = 0.076 - 0.014 * smoothstep(85, 42, turn);
   let fender = superellipse(radius - ridge, z, 0.05 - 0.014 * smoothstep(85, 45, turn), width, 2.3);
-  const [front, rear] = [radians(45), radians(201)];
+  const front = radians(45);
+  const rear = radians(201);
   fender = smoothIntersect(fender, Math.sin(front) * dx - Math.cos(front) * dy, 0.06);
   fender = smoothIntersect(fender, Math.cos(rear) * dy - Math.sin(rear) * dx, 0.03);
 
   // フォークを包む左右の筒と、その間の覆い
   const along = (x - STEER.x) * STEER.dx + (y - STEER.y) * STEER.dy;
   const across = -(x - STEER.x) * STEER.dy + (y - STEER.y) * STEER.dx;
+  const well = -frontWell(x, y, z);
+  // 筒の範囲から、つなぎの丸みの幅より離れていれば、筒は結果に影響しない
+  if (Math.max(along - 0.315, 0.105 - along) - fender > 0.04) return smoothIntersect(fender, well, 0.007);
   const spread = 0.098 + 0.012 * smoothstep(0.1, 0.24, along);
   let shroud = superellipse(across + 0.004, z, 0.048 - 0.012 * smoothstep(0.1, 0.32, along), spread, 3);
   shroud = smoothIntersect(shroud, along - 0.315, 0.02);
   shroud = smoothIntersect(shroud, 0.105 - along, 0.035);
-  return smoothIntersect(smoothUnion(fender, shroud, 0.04), -frontWell(x, y, z), 0.007);
+  return smoothIntersect(smoothUnion(fender, shroud, 0.04), well, 0.007);
 };
 
 const fenderShade: Sdf = (x, y, z) => 1 - 0.93 * smoothstep(0.006, 0.001, Math.abs(frontWell(x, y, z)));

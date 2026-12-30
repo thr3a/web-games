@@ -4,7 +4,17 @@ import { COVER_OUTLINE, COVER_Z, KITTY_SCALE, REAR_AXLE } from './dims';
 import { COLORS, type Materials } from './materials';
 import { meshSdf, surfacePatch } from './mesher';
 import { coverCurve, createCovers, KITTY } from './rabbit';
-import { extrude, polygonTable, type Sdf, smoothIntersect, smoothstep, smoothUnion, spline, superellipse } from './sdf';
+import {
+  extrude,
+  hypot2,
+  polygonTable,
+  type Sdf,
+  smoothIntersect,
+  smoothstep,
+  smoothUnion,
+  spline,
+  superellipse
+} from './sdf';
 import { part, rod } from './shapes';
 
 const top = spline([
@@ -46,27 +56,49 @@ const cover = polygonTable(
 );
 
 // 後輪が収まる空洞
-const wheelWell: Sdf = (x, y, z) => Math.max(Math.hypot(x - REAR_AXLE.x, y - REAR_AXLE.y) - 0.3, Math.abs(z) - 0.056);
+const wheelWell: Sdf = (x, y, z) => Math.max(hypot2(x - REAR_AXLE.x, y - REAR_AXLE.y) - 0.3, Math.abs(z) - 0.056);
 
-// シート下の胴体と後ろのフェンダーを、ひと続きの曲面にする
-export const bodySdf: Sdf = (x, y, z) => {
-  const [high, low] = [top(x), bottom(x)];
+const shellSdf: Sdf = (x, y, z) => {
+  const high = top(x);
+  const low = bottom(x);
   let shell = superellipse(y - (high + low) / 2, z, (high - low) / 2, halfWidth(x), 2.9);
   shell = smoothIntersect(shell, -0.53 - x, 0.05);
   shell = Math.max(shell, x - 0.16);
   // カバーを囲む縁の盛り上がり
-  shell = smoothUnion(shell, extrude(cover(x, y) - 0.013, Math.abs(z) - COVER_Z - 0.001, 0.011), 0.022);
+  return smoothUnion(shell, extrude(cover(x, y) - 0.013, Math.abs(z) - COVER_Z - 0.001, 0.011), 0.022);
+};
 
-  const [dx, dy] = [x - REAR_AXLE.x, y - REAR_AXLE.y];
-  const radius = Math.hypot(dx, dy);
+const rearFenderSdf = (dx: number, dy: number, z: number, radius: number) => {
   // 後端に向かって少し外へ跳ね上げる
   const turn = Math.atan2(dy, -dx);
   const ridge = 0.304 + 0.026 * smoothstep(0.9, 0.0, turn);
   let fender = superellipse(radius - ridge, z, 0.06, 0.079, 2.7);
-  fender = smoothIntersect(fender, 0.285 - y + dx * 0.12, 0.014);
-  fender = smoothIntersect(fender, x + 0.4, 0.02);
+  fender = smoothIntersect(fender, 0.285 - (dy + REAR_AXLE.y) + dx * 0.12, 0.014);
+  return smoothIntersect(fender, dx + REAR_AXLE.x + 0.4, 0.02);
+};
 
-  const joined = smoothUnion(shell, fender, 0.05);
+// 胴体とフェンダーをつなぐ丸みの幅
+const JOINT = 0.05;
+
+// 胴体は x = -0.53 より前、フェンダーは x = -0.4 より後ろにしかない。
+// 片方が丸みの幅より遠ければ、つないだ結果に影響しないので計算を省く。
+const joinedSdf = (x: number, y: number, z: number, radius: number) => {
+  const [dx, dy] = [x - REAR_AXLE.x, y - REAR_AXLE.y];
+  if (x > -0.4) {
+    const shell = shellSdf(x, y, z);
+    if (x + 0.4 - shell > JOINT) return shell;
+    return smoothUnion(shell, rearFenderSdf(dx, dy, z, radius), JOINT);
+  }
+  const fender = rearFenderSdf(dx, dy, z, radius);
+  // カバーの縁とのつなぎで胴体側がわずかに膨らむ分を、余裕として引いておく
+  if (-0.53 - x - 0.004 - fender > JOINT) return fender;
+  return smoothUnion(shellSdf(x, y, z), fender, JOINT);
+};
+
+// シート下の胴体と後ろのフェンダーを、ひと続きの曲面にする
+export const bodySdf: Sdf = (x, y, z) => {
+  const radius = hypot2(x - REAR_AXLE.x, y - REAR_AXLE.y);
+  const joined = joinedSdf(x, y, z, radius);
   const arched = smoothIntersect(joined, 0.256 - radius, 0.012);
   return smoothIntersect(arched, -wheelWell(x, y, z), 0.007);
 };

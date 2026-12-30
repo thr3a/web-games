@@ -3,7 +3,7 @@ import { drawBow, drawName, paint } from './art';
 import { HEADLIGHT, NACELLE } from './dims';
 import type { Materials } from './materials';
 import { meshSdf } from './mesher';
-import { capsule, ellipsoid, type Sdf, smoothIntersect, smoothUnion } from './sdf';
+import { capsule, ellipsoid, hypot2, type Sdf, smoothIntersect, smoothUnion } from './sdf';
 import { merge, part, rod, spin, tube, type Vec } from './shapes';
 
 // メーター盤の中心と、盤面が向く方向
@@ -14,7 +14,7 @@ const nacelleSdf: Sdf = (x, y, z) => {
   const side = Math.abs(z);
   let shape = ellipsoid(x - NACELLE.x + 0.005, y - NACELLE.y - 0.002, z, 0.105, 0.088, 0.104);
   // ヘッドライトを抱える前向きの筒
-  const drum = Math.max(Math.hypot(y - HEADLIGHT.y, z) - 0.083 - (HEADLIGHT.x - x) * 0.05, 0.25 - x);
+  const drum = Math.max(hypot2(y - HEADLIGHT.y, z) - 0.083 - (HEADLIGHT.x - x) * 0.05, 0.25 - x);
   shape = smoothUnion(shape, smoothIntersect(drum, x - HEADLIGHT.x + 0.004, 0.008), 0.03);
   shape = smoothUnion(shape, capsule(x, y, z, [0.292, 0.92, 0], [0.314, 0.852, 0], 0.071, 0.058), 0.04);
   // 左右の握りへ伸びる腕
@@ -24,7 +24,7 @@ const nacelleSdf: Sdf = (x, y, z) => {
   const flat = (x - METER.x) * METER_FACING.x + (y - METER.y) * METER_FACING.y;
   shape = smoothIntersect(shape, flat, 0.012);
   // ヘッドライトの反射鏡が入るくぼみ
-  const socket = Math.max(Math.hypot(y - HEADLIGHT.y, z) - 0.074, HEADLIGHT.x - 0.045 - x);
+  const socket = Math.max(hypot2(y - HEADLIGHT.y, z) - 0.074, HEADLIGHT.x - 0.045 - x);
   return smoothIntersect(shape, -socket, 0.004);
 };
 
