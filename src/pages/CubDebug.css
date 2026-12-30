@@ -1,0 +1,217 @@
+.cub-debug {
+	position: fixed;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	background: #fff;
+	color: #222;
+	font-family: "Hiragino Sans", Meiryo, sans-serif;
+}
+
+.cub-debug__head {
+	position: relative;
+	z-index: 1;
+	flex: none;
+	padding: 6px 12px;
+	border-bottom: 1px solid #ccc;
+	background: #fff;
+}
+
+.cub-debug__nav,
+.cub-debug__kinds,
+.cub-debug__numbers,
+.cub-debug__title {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.cub-debug__nav {
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.cub-debug__head a,
+.cub-debug__head button {
+	display: grid;
+	place-items: center;
+	min-width: 40px;
+	min-height: 40px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: 14px;
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.cub-debug__head a[aria-current],
+.cub-debug__head button[aria-pressed="true"] {
+	background: #222;
+	color: #fff;
+}
+
+.cub-debug__numbers {
+	flex: 1;
+	max-width: 240px;
+}
+
+.cub-debug__head .cub-debug__numbers a {
+	flex: 1;
+	min-width: 0;
+	padding: 0;
+}
+
+.cub-debug__title h1 {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	font-size: 16px;
+}
+
+.cub-debug__title button {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.cub-debug__note {
+	position: absolute;
+	top: 100%;
+	right: 0;
+	left: 0;
+	display: none;
+	padding: 4px 16px 16px;
+	border-bottom: 1px solid #ccc;
+	background: #fff;
+	font-size: 14px;
+	line-height: 1.7;
+}
+
+.cub-debug__note.is-open {
+	display: block;
+}
+
+.cub-debug__note p,
+.cub-debug__note dl,
+.cub-debug__note dd {
+	margin: 0;
+}
+
+.cub-debug__note dt {
+	margin-top: 10px;
+	font-weight: 700;
+}
+
+.cub-debug__note fieldset {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin: 14px 0 0;
+	padding: 0;
+	border: 0;
+}
+
+.cub-debug__note legend {
+	font-weight: 700;
+}
+
+.cub-debug__note .cub-debug__frames {
+	display: none;
+}
+
+.cub-debug__area {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+}
+
+/* 案の部品は、窓ではなくこの枠の大きさに合わせて並びを変える */
+.cub-debug__stage {
+	position: relative;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background: #d9dadc;
+	color: #3a2a22;
+	user-select: none;
+	-webkit-user-select: none;
+	container: cub-stage / size;
+}
+
+/* スマホ横向き: 見出しを 1 段にして、案の高さを確保する */
+@media (orientation: landscape) and (max-height: 500px) {
+	.cub-debug__head {
+		display: flex;
+		gap: 16px;
+		padding-block: 0;
+	}
+
+	.cub-debug__title {
+		flex: 1;
+	}
+
+	.cub-debug__head .cub-debug__numbers a {
+		flex: none;
+		width: 40px;
+	}
+}
+
+/* PC: 説明を左に出したままにして、右にスマホの大きさの枠を置く */
+@media (min-width: 900px) and (min-height: 501px) {
+	.cub-debug {
+		flex-direction: row;
+	}
+
+	.cub-debug__head {
+		width: 320px;
+		padding: 16px;
+		overflow-y: auto;
+		border-right: 1px solid #ccc;
+		border-bottom: 0;
+	}
+
+	.cub-debug__title {
+		margin-top: 16px;
+	}
+
+	.cub-debug__title h1 {
+		font-size: 20px;
+	}
+
+	.cub-debug__title .cub-debug__note-button {
+		display: none;
+	}
+
+	.cub-debug__note {
+		position: static;
+		display: block;
+		padding: 8px 0 0;
+		border: 0;
+	}
+
+	.cub-debug__note .cub-debug__frames {
+		display: flex;
+	}
+
+	.cub-debug__area {
+		display: grid;
+		place-items: center;
+		background: #f4f4f4;
+	}
+
+	.cub-debug__area--portrait .cub-debug__stage {
+		width: 393px;
+		height: min(660px, 100%);
+	}
+
+	.cub-debug__area--landscape .cub-debug__stage {
+		width: min(740px, 100%);
+		height: 340px;
+	}
+}

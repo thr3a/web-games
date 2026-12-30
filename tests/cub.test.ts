@@ -3,7 +3,7 @@ import { bodySdf } from '../src/games/cub/body';
 import { type Bounds, meshSdf } from '../src/games/cub/mesher';
 
 describe('meshSdf', () => {
-  it('表面から遠い格子を省いても、面の抜けや余分な面が出ない', () => {
+  it('表面から遠い格子を省いても、面の抜けや余分な面が出ない', async () => {
     const { min, max }: Bounds = { min: [-1.01, 0.22, -0.14], max: [0.18, 0.68, 0.14] };
     const cell = 0.005;
     const [nx, ny, nz] = [0, 1, 2].map((axis) => Math.ceil((max[axis] - min[axis]) / cell) + 1);
@@ -29,6 +29,7 @@ describe('meshSdf', () => {
         }
       }
     }
-    expect(meshSdf(bodySdf, { min, max }, cell).attributes.position.count).toBe(expected);
+    const geometry = await meshSdf(bodySdf, { min, max }, cell);
+    expect(geometry.attributes.position.count).toBe(expected);
   });
 });

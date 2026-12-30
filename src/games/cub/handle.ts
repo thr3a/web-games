@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { drawBow, drawName, paint } from './art';
 import { HEADLIGHT, NACELLE } from './dims';
+import { portion, type Rest } from './load';
 import type { Materials } from './materials';
-import { meshSdf } from './mesher';
+import { type Bounds, meshSdf } from './mesher';
 import { capsule, ellipsoid, hypot2, type Sdf, smoothIntersect, smoothUnion } from './sdf';
 import { merge, part, rod, spin, tube, type Vec } from './shapes';
 
@@ -229,9 +230,11 @@ const createGrip = (materials: Materials, side: 1 | -1) => {
   return group;
 };
 
-export const createHandle = (materials: Materials) => {
+export const createHandle = async (materials: Materials, rest: Rest) => {
   const group = new THREE.Group();
-  group.add(part(meshSdf(nacelleSdf, { min: [0.14, 0.77, -0.25], max: [0.4, 1.08, 0.25] }, 0.0045), materials.paint));
+  const bounds: Bounds = { min: [0.14, 0.77, -0.25], max: [0.4, 1.08, 0.25] };
+  group.add(part(await meshSdf(nacelleSdf, bounds, 0.0045, undefined, portion(rest, 0, 0.8)), materials.paint));
+  await rest(0.8);
   group.add(createMeter(materials), createHeadlight(materials));
   for (const side of [1, -1] as const) {
     group.add(createGrip(materials, side), createMirror(materials, side));

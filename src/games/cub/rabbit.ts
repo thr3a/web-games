@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { COVER_OUTLINE, COVER_Z, KITTY_CENTER, KITTY_SCALE } from './dims';
+import { portion, type Rest } from './load';
 import {
   clamp,
   ellipse,
@@ -128,10 +129,13 @@ const RINGS = 190;
 const SPOKES = 760;
 
 // 右は浮き彫り、左は平らな面に顔を印刷する。
-export const createCovers = () => {
+export const createCovers = async (rest: Rest) => {
   const relief = tabulate(reliefHeight, [RELIEF.left, RELIEF.low], [RELIEF.right, RELIEF.high], 0.0065);
-  const plate = createPlate();
-  return { right: createCover(1, plate, relief), left: createCover(-1, plate) };
+  await rest(0.1);
+  const plate = await createPlate(portion(rest, 0.1, 0.6));
+  const right = createCover(1, plate, relief);
+  await rest(0.8);
+  return { right, left: createCover(-1, plate) };
 };
 
 // 傾きを求めるために調べる、頂点とその前後上下の点
@@ -145,7 +149,7 @@ const AROUND = [
 ];
 
 // 顔を載せる前の板。左右で同じ形なので、一度だけ計算して使い回す。
-const createPlate = () => {
+const createPlate = async (rest: Rest) => {
   const outline = coverCurve().getSpacedPoints(SPOKES);
   const center = { x: -0.255, y: 0.42 };
   const edgeFlat = polygonTable(
@@ -166,6 +170,7 @@ const createPlate = () => {
   const heights = new Float64Array(count * AROUND.length);
   for (let id = 0; id < count; id++) {
     const t = Math.floor(id / SPOKES) / RINGS;
+    if (id % SPOKES === 0) await rest(t);
     const { x, y } = outline[id % SPOKES];
     xs[id] = lerp(center.x, x, t);
     ys[id] = lerp(center.y, y, t);
@@ -178,7 +183,7 @@ const createPlate = () => {
 
 const createCover = (
   side: 1 | -1,
-  { outline, xs, ys, heights }: ReturnType<typeof createPlate>,
+  { outline, xs, ys, heights }: Awaited<ReturnType<typeof createPlate>>,
   relief?: (x: number, y: number) => number
 ) => {
   const positions: number[] = [];

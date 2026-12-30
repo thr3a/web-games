@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import About from './pages/About';
+import CubMeter from './pages/CubMeter';
 import Home from './pages/Home';
 import NotFound from './pages/NotFound';
 
@@ -12,6 +13,7 @@ const PalmDebug = lazy(() => import('./pages/PalmDebug'));
 const Sistine = lazy(() => import('./pages/Sistine'));
 const Sagrada = lazy(() => import('./pages/Sagrada'));
 const Cub = lazy(() => import('./pages/Cub'));
+const CubDebug = lazy(() => import('./pages/CubDebug'));
 const Illumination = lazy(() => import('./pages/Illumination'));
 const IlluminationDebug = lazy(() => import('./pages/IlluminationDebug'));
 const IlluminationMap = lazy(() => import('./pages/IlluminationMap'));
@@ -83,8 +85,16 @@ const App = () => {
         <Route
           path='/cub'
           element={
-            <Suspense fallback={<p role='status'>ビューアーを読み込んでいます…</p>}>
+            <Suspense fallback={<CubMeter percent={0} label='部品を運んでいます' isFinished={false} />}>
               <Cub />
+            </Suspense>
+          }
+        />
+        <Route
+          path='/cub-debug/:kind?/:number?'
+          element={
+            <Suspense fallback={<p role='status'>UI の案を読み込んでいます…</p>}>
+              <CubDebug />
             </Suspense>
           }
         />

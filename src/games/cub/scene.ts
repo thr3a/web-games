@@ -5,6 +5,7 @@ import { COVER_Z, HEADLIGHT, KITTY_CENTER } from './dims';
 import { createEngine, createStand } from './engine';
 import { createFront } from './front';
 import { createHandle } from './handle';
+import { createPacer, type Loading } from './load';
 import { createMaterials } from './materials';
 import { createRear } from './rear';
 import { type Ride, stepRide, viewRide } from './ride';
@@ -76,7 +77,25 @@ const disposeTree = (root: THREE.Object3D) => {
   });
 };
 
-export const createCub = (parent: HTMLElement): CubController => {
+const collectTextures = (root: THREE.Object3D) => {
+  const textures = new Set<THREE.Texture>();
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh || object instanceof THREE.Sprite)) return;
+    const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of materials) {
+      for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
+    }
+  });
+  return textures;
+};
+
+// 後から作ったものほど先に片付ける
+const runAll = (cleanups: (() => void)[]) => {
+  for (const cleanup of cleanups.toReversed()) cleanup();
+};
+
+const buildCub = async (parent: HTMLElement, loading: Loading, cleanups: (() => void)[]): Promise<CubController> => {
+  const pace = createPacer(loading);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -87,13 +106,23 @@ export const createCub = (parent: HTMLElement): CubController => {
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   parent.append(renderer.domElement);
+  cleanups.push(() => {
+    renderer.dispose();
+    renderer.domElement.remove();
+  });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(BACKDROP);
   const studio = createStudioLight(renderer);
   scene.environment = studio.texture;
   scene.environmentIntensity = 0.85;
+  cleanups.push(() => {
+    disposeTree(scene);
+    studio.dispose();
+  });
 
+  const wheelsRest = pace('車輪を組み立てています', 8);
+  await wheelsRest(0);
   const materials = createMaterials();
   const glow = createGlow();
   const headGlow = glow('#6b6250', 0.34, HEADLIGHT.x + 0.05, HEADLIGHT.y, 0);
@@ -107,20 +136,15 @@ export const createCub = (parent: HTMLElement): CubController => {
   const stage = createStage();
   const wheels = createWheels(materials);
   const stand = createStand(materials);
-  scene.add(
-    stage.object,
-    createBody(materials),
-    createFront(materials),
-    createSeat(materials),
-    createHandle(materials),
-    wheels.object,
-    createRear(materials),
-    createEngine(materials),
-    stand.object,
-    headGlow,
-    tailGlow,
-    ...blinkGlows
-  );
+  scene.add(stage.object, wheels.object, stand.object, headGlow, tailGlow, ...blinkGlows);
+  await wheelsRest(1);
+  scene.add(await createBody(materials, pace('車体を組み立てています', 40)));
+  scene.add(await createFront(materials, pace('前まわりを組み立てています', 25)));
+  scene.add(createSeat(materials));
+  await pace('シートを組み立てています', 3)(1);
+  scene.add(await createHandle(materials, pace('ハンドルを組み立てています', 7)));
+  scene.add(createRear(materials), createEngine(materials));
+  await pace('エンジンを組み立てています', 3)(1);
 
   const camera = new THREE.PerspectiveCamera(26, 1, 0.05, 40);
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -154,8 +178,10 @@ export const createCub = (parent: HTMLElement): CubController => {
     const target = new THREE.Vector3(...view.target);
     const spherical = toSpherical(view);
     spherical.radius = fitted(spherical.radius);
-    // 動きを減らす設定の人には、途中を見せずに切り替える
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const goal = new THREE.Vector3().setFromSpherical(spherical).add(target);
+    const isThere = camera.position.distanceTo(goal) < 0.01 && controls.target.distanceTo(target) < 0.01;
+    // 動きを減らす設定の人には、途中を見せずに切り替える。すでにその視点にいるときも、移動の時間を取らない
+    if (isThere || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       cancelMove();
       place(target, spherical);
       return;
@@ -212,6 +238,10 @@ export const createCub = (parent: HTMLElement): CubController => {
   resize();
   const observer = new ResizeObserver(resize);
   observer.observe(parent);
+  cleanups.push(() => {
+    observer.disconnect();
+    controls.dispose();
+  });
   const start = toSpherical(VIEWS.diagonal);
   start.radius = fitted(start.radius);
   place(new THREE.Vector3(...CENTER), start);
@@ -225,13 +255,16 @@ export const createCub = (parent: HTMLElement): CubController => {
 
   const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let running = false;
+  // 実際に走らせているか。視点の移動中に来た発進・停止の指示は、移動が終わってから反映する
+  let isDriving = false;
   let ride: Ride = { stand: 0, pace: 0 };
   let lastBlur = 0;
   const stepDrive = (delta: number) => {
-    if (!running && ride.stand === 0 && ride.pace === 0) return;
+    if (!move) isDriving = running;
+    if (!isDriving && ride.stand === 0 && ride.pace === 0) return;
     const calm = calmMotion.matches;
     const { stand: lastStand } = ride;
-    ride = stepRide(ride, running, delta, calm);
+    ride = stepRide(ride, isDriving, delta, calm);
     const view = viewRide(ride, calm);
     stand.fold(view.stand);
     stage.groundStand(1 - view.stand);
@@ -244,6 +277,22 @@ export const createCub = (parent: HTMLElement): CubController => {
     if (spokesMove || ride.stand !== lastStand || view.blur !== lastBlur) renderer.shadowMap.needsUpdate = true;
     lastBlur = view.blur;
   };
+
+  // 最初の 1 枚は、材質の準備と画像の転送で長く固まる。先に少しずつ済ませておく。
+  const finish = pace('仕上げています', 14);
+  await finish(0);
+  for (const [i, object] of scene.children.entries()) {
+    await renderer.compileAsync(object, camera, scene);
+    loading.signal.throwIfAborted();
+    await finish((0.5 * i) / scene.children.length);
+  }
+  const textures = [...collectTextures(scene)];
+  for (const [i, texture] of textures.entries()) {
+    renderer.initTexture(texture);
+    await finish(0.5 + (0.5 * i) / textures.length);
+  }
+  renderer.render(scene, camera);
+  loading.onProgress({ percent: 100, label: '組み立てが終わりました' });
 
   const timer = new THREE.Timer();
   renderer.setAnimationLoop((now) => {
@@ -277,13 +326,19 @@ export const createCub = (parent: HTMLElement): CubController => {
     },
     destroy: () => {
       renderer.setAnimationLoop(null);
-      observer.disconnect();
-      controls.dispose();
       timer.dispose();
-      disposeTree(scene);
-      studio.dispose();
-      renderer.dispose();
-      renderer.domElement.remove();
+      runAll(cleanups);
     }
   };
+};
+
+/** 途中で画面を離れたら loading.signal で中断する。そのときは作りかけを片付けてから例外を投げる */
+export const createCub = async (parent: HTMLElement, loading: Loading) => {
+  const cleanups: (() => void)[] = [];
+  try {
+    return await buildCub(parent, loading, cleanups);
+  } catch (error) {
+    runAll(cleanups);
+    throw error;
+  }
 };

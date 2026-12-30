@@ -1,0 +1,95 @@
+.cub-views {
+	position: relative;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.cub-views__list {
+	position: relative;
+	display: flex;
+	gap: 4px;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	padding: 3px 12px;
+	/* キー操作で選んだボタンが、端の影に重ならないようにする */
+	scroll-padding-inline: 32px;
+	scrollbar-width: none;
+}
+
+.cub-views__list::-webkit-scrollbar {
+	display: none;
+}
+
+.cub-panel .cub-views__list button {
+	flex: none;
+	min-width: 68px;
+	padding: 0 14px;
+	font-size: 15px;
+}
+
+.cub-panel .cub-views__list button[aria-pressed="true"] {
+	background: #3a2a22;
+	color: #fffaf0;
+}
+
+/* 続きがある側の端に落とす影。一覧が画面の外へ続いて見えるようにする */
+.cub-views__shade {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 28px;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.2s;
+}
+
+.cub-views__shade.is-shown {
+	opacity: 1;
+}
+
+.cub-views__shade--before {
+	left: 0;
+	background: linear-gradient(to right, rgb(60 40 30 / 34%), transparent);
+}
+
+.cub-views__shade--after {
+	right: 0;
+	background: linear-gradient(to left, rgb(60 40 30 / 34%), transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.cub-views__list {
+		scroll-behavior: smooth;
+	}
+}
+
+/* 起動した直後に 1 度だけ軽く動かして、横に流せることを知らせる。待ち時間はメーターが消えるまでの分 */
+@media (max-width: 700px) and (orientation: portrait) and (
+		prefers-reduced-motion: no-preference
+	) {
+	.cub-panel.is-ready .cub-views__list button {
+		animation: cub-views-hint 1s ease-in-out 1.2s;
+	}
+}
+
+@keyframes cub-views-hint {
+	40% {
+		transform: translateX(-44px);
+	}
+}
+
+/* スマホ横向き: 右の列に全部並ぶので、流す必要がない */
+@media (orientation: landscape) and (max-height: 500px) {
+	.cub-views__list {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 2px;
+		padding: 3px 8px;
+	}
+
+	.cub-panel .cub-views__list button {
+		min-width: 0;
+		padding: 0;
+		font-size: 14px;
+	}
+}

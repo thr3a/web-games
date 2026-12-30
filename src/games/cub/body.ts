@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { drawCub, drawHonda, drawKitty, drawName, drawSuper, paint } from './art';
 import { COVER_OUTLINE, COVER_Z, KITTY_SCALE, REAR_AXLE } from './dims';
+import { portion, type Rest } from './load';
 import { COLORS, type Materials } from './materials';
-import { meshSdf, surfacePatch } from './mesher';
+import { type Bounds, meshSdf, surfacePatch } from './mesher';
 import { coverCurve, createCovers, KITTY } from './rabbit';
 import {
   extrude,
@@ -150,11 +151,10 @@ const badgeArt = () =>
     drawHonda(context, 512, 298, 477, 'white');
   });
 
-export const createBody = (materials: Materials) => {
+export const createBody = async (materials: Materials, rest: Rest) => {
   const group = new THREE.Group();
-  group.add(
-    part(meshSdf(bodySdf, { min: [-1.01, 0.22, -0.14], max: [0.18, 0.68, 0.14] }, 0.005, bodyShade), materials.paint)
-  );
+  const bounds: Bounds = { min: [-1.01, 0.22, -0.14], max: [0.18, 0.68, 0.14] };
+  group.add(part(await meshSdf(bodySdf, bounds, 0.005, bodyShade, portion(rest, 0, 0.6)), materials.paint));
 
   const decal = (map: THREE.Texture, roughness: number) =>
     new THREE.MeshPhysicalMaterial({
@@ -172,8 +172,10 @@ export const createBody = (materials: Materials) => {
   );
   const badgeMaterial = decal(badgeArt(), 0.25);
 
+  await rest(0.65);
+
   const [screwX, screwY] = [COVER_OUTLINE[0][0] + 0.03, COVER_OUTLINE[0][1] + 0.004];
-  const covers = createCovers();
+  const covers = await createCovers(portion(rest, 0.65, 0.95));
   const print = materials.cream.clone();
   print.color.set(0xffffff);
   print.map = paint(1536, 1536, (context, width, height) => {
@@ -192,6 +194,7 @@ export const createBody = (materials: Materials) => {
   });
   group.add(part(covers.right, materials.cream), part(covers.left, print));
   for (const side of [1, -1] as const) {
+    await rest(0.95);
     group.add(createFenderName(nameMaterial, side));
     group.add(
       part(

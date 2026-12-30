@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { drawBow, drawCub, drawHonda, drawName, drawSuper, paint } from './art';
 import { FRONT_AXLE } from './dims';
+import { portion, type Rest } from './load';
 import { COLORS, type Materials } from './materials';
-import { meshSdf } from './mesher';
+import { type Bounds, meshSdf } from './mesher';
 import {
   extrude,
   hypot2,
@@ -333,20 +334,18 @@ const createShieldTrim = (rings: THREE.Vector3[][], side: 1 | -1) => {
   );
 };
 
-export const createFront = (materials: Materials) => {
+export const createFront = async (materials: Materials, rest: Rest) => {
   const group = new THREE.Group();
-  group.add(
-    part(meshSdf(fenderSdf, { min: [0.2, 0.1, -0.13], max: [0.9, 0.78, 0.13] }, 0.005, fenderShade), materials.paint)
-  );
+  const fenderBounds: Bounds = { min: [0.2, 0.1, -0.13], max: [0.9, 0.78, 0.13] };
+  group.add(part(await meshSdf(fenderSdf, fenderBounds, 0.005, fenderShade, portion(rest, 0, 0.4)), materials.paint));
   // 側板の平らな面と格子の面が重なると表面が乱れるので、z の範囲は半目ずらしてある
+  const innerBounds: Bounds = { min: [-0.05, 0.12, -0.1425], max: [0.4, 0.87, 0.1425] };
   group.add(
-    part(
-      meshSdf(innerSdf, { min: [-0.05, 0.12, -0.1425], max: [0.4, 0.87, 0.1425] }, 0.005, innerShade),
-      materials.creamShaded
-    )
+    part(await meshSdf(innerSdf, innerBounds, 0.005, innerShade, portion(rest, 0.4, 0.85)), materials.creamShaded)
   );
   group.add(part(createColumn(), materials.redMetal));
   group.add(createEmblem(materials));
+  await rest(0.95);
 
   for (const side of [1, -1] as const) {
     const wing = createWing(side);

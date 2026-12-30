@@ -1,0 +1,144 @@
+.cub-dummy {
+	--paint: #a9acb1;
+	--cream: #c6c8cc;
+	--leather: #96999f;
+	--metal: #b7babf;
+	--tire: #7c8087;
+
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	overflow: hidden;
+	container-type: size;
+}
+
+.cub-dummy--colored {
+	--paint: #ad000c;
+	--cream: #f0dcae;
+	--leather: #947257;
+	--metal: #aeb2b7;
+	--tire: #2b2a2c;
+}
+
+/* 本物の画角と同じ割合。縦長の画面では横幅いっぱい、横長の画面では高さの約 6 割になる */
+.cub-dummy svg {
+	display: block;
+	width: min(100cqw, 88cqh);
+	overflow: visible;
+}
+
+.cub-dummy__pose {
+	transition: transform 0.5s ease;
+}
+
+.cub-dummy__paint {
+	fill: var(--paint);
+}
+
+.cub-dummy__cream {
+	fill: var(--cream);
+}
+
+.cub-dummy__leather {
+	fill: var(--leather);
+}
+
+.cub-dummy__metal {
+	fill: var(--metal);
+}
+
+.cub-dummy__tire {
+	fill: var(--tire);
+}
+
+.cub-dummy__lamp {
+	fill: #eceef0;
+}
+
+.cub-dummy__amber {
+	fill: #c9a27c;
+}
+
+.cub-dummy__tail {
+	fill: #b98a8a;
+}
+
+.cub-dummy__line,
+.cub-dummy__spoke {
+	fill: none;
+	stroke: var(--tire);
+	stroke-width: 4;
+}
+
+.cub-dummy__spoke {
+	stroke: #d9dadc;
+	stroke-width: 3;
+}
+
+.cub-dummy__road {
+	fill: none;
+	stroke: #fff;
+	stroke-width: 5;
+	stroke-dasharray: 60 40;
+	opacity: 0;
+	transition: opacity 0.4s;
+}
+
+.cub-dummy__part--empty * {
+	fill: transparent;
+	stroke: #9a9da3;
+	stroke-width: 1.5;
+}
+
+.cub-dummy--light .cub-dummy__lamp {
+	fill: #fffbe0;
+	filter: drop-shadow(0 0 14px #fff6b8);
+}
+
+.cub-dummy--light .cub-dummy__tail {
+	fill: #ff2a20;
+}
+
+.cub-dummy--blinker .cub-dummy__amber {
+	fill: #ff9a2a;
+	animation: cub-dummy-blink 0.72s steps(1) infinite;
+}
+
+.cub-dummy--running .cub-dummy__road {
+	opacity: 1;
+	animation: cub-dummy-road 0.35s linear infinite;
+}
+
+.cub-dummy--running .cub-dummy__wheel {
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: cub-dummy-turn 0.8s linear infinite;
+}
+
+@keyframes cub-dummy-blink {
+	50% {
+		fill: #c9a27c;
+	}
+}
+
+@keyframes cub-dummy-road {
+	to {
+		stroke-dashoffset: 100;
+	}
+}
+
+@keyframes cub-dummy-turn {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cub-dummy *,
+	.cub-dummy--running .cub-dummy__road,
+	.cub-dummy--running .cub-dummy__wheel {
+		transition: none;
+		animation: none;
+	}
+}

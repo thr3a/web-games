@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { noRest, portion, type Rest } from './load';
 import { clamp, hypot3, type Sdf } from './sdf';
 
 export type Bounds = { min: [number, number, number]; max: [number, number, number] };
@@ -19,12 +20,13 @@ const BLOCK = 4;
 const BLOCK_MARGIN = 2.5;
 
 // 格子の各点が形の内側か外側かを調べる。表面の近くだけは正確な値、遠くは符号だけが正しい値になる。
-const sampleGrid = (sdf: Sdf, min: Bounds['min'], [nx, ny, nz]: number[], cell: number) => {
+const sampleGrid = async (sdf: Sdf, min: Bounds['min'], [nx, ny, nz]: number[], cell: number, rest: Rest) => {
   const [left, low, back] = min;
   const values = new Float32Array(nx * ny * nz);
   const middle = (BLOCK - 1) / 2;
   const reach = middle * Math.sqrt(3) * cell * BLOCK_MARGIN;
   for (let i0 = 0; i0 < nx; i0 += BLOCK) {
+    await rest(i0 / nx);
     const i1 = Math.min(nx, i0 + BLOCK);
     for (let j0 = 0; j0 < ny; j0 += BLOCK) {
       const j1 = Math.min(ny, j0 + BLOCK);
@@ -48,12 +50,15 @@ const sampleGrid = (sdf: Sdf, min: Bounds['min'], [nx, ny, nz]: number[], cell: 
   return values;
 };
 
+// 頂点を何個動かすごとに、画面へ順番を譲るか確かめるか
+const REST_EVERY = 1024;
+
 // 形状関数を格子で調べて面を張る（surface nets）。頂点は最後に本来の表面へ寄せる。
 // shade を渡すと、頂点ごとの明るさ（0〜1）を頂点色として付ける。
-export const meshSdf = (sdf: Sdf, { min, max }: Bounds, cell: number, shade?: Sdf) => {
+export const meshSdf = async (sdf: Sdf, { min, max }: Bounds, cell: number, shade?: Sdf, rest = noRest) => {
   const [nx, ny, nz] = [0, 1, 2].map((axis) => Math.ceil((max[axis] - min[axis]) / cell) + 1);
   const at = (i: number, j: number, k: number) => (i * ny + j) * nz + k;
-  const values = sampleGrid(sdf, min, [nx, ny, nz], cell);
+  const values = await sampleGrid(sdf, min, [nx, ny, nz], cell, portion(rest, 0, 0.4));
 
   const positions: number[] = [];
   const ids = new Int32Array(values.length).fill(-1);
@@ -149,6 +154,7 @@ export const meshSdf = (sdf: Sdf, { min, max }: Bounds, cell: number, shade?: Sd
   const sums = new Float32Array(positions.length);
   const counts = new Uint16Array(positions.length / 3);
   for (let pass = 0; pass < 3; pass++) {
+    const settleRest = portion(rest, 0.4 + pass * 0.15, 0.55 + pass * 0.15);
     sums.fill(0);
     counts.fill(0);
     for (let i = 0; i < index.length; i++) {
@@ -158,6 +164,7 @@ export const meshSdf = (sdf: Sdf, { min, max }: Bounds, cell: number, shade?: Sd
       counts[self]++;
     }
     for (let id = 0; id < counts.length; id++) {
+      if (id % REST_EVERY === 0) await settleRest(id / counts.length);
       if (counts[id] === 0) continue;
       const p = id * 3;
       for (let axis = 0; axis < 3; axis++) {
@@ -169,7 +176,9 @@ export const meshSdf = (sdf: Sdf, { min, max }: Bounds, cell: number, shade?: Sd
 
   const normals = new Float32Array(positions.length);
   const colors = new Float32Array(positions.length);
+  const shadeRest = portion(rest, 0.85, 1);
   for (let p = 0; p < positions.length; p += 3) {
+    if (p % (REST_EVERY * 3) === 0) await shadeRest(p / positions.length);
     settle(p);
     const [x, y, z] = [positions[p], positions[p + 1], positions[p + 2]];
     const [gx, gy, gz] = gradient(sdf, x, y, z);
