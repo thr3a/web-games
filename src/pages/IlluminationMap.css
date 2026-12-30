@@ -124,28 +124,43 @@
 	cursor: grab;
 }
 
-.map__area {
+.map__station {
 	fill: #343b52;
 }
 
-.map__area--avenue {
-	fill: #57471f;
-}
-
-.map__area--plaza {
+.map__plaza {
 	fill: #3e3a52;
 }
 
-.map__area--river {
-	fill: #15507a;
-}
-
-.map__area--stairs {
-	fill: #8a7a5c;
+.map__line--avenue {
+	stroke: #57471f;
 }
 
 .map__keyaki {
-	fill: #ffc555;
+	stroke: #ffc555;
+	stroke-dasharray: 3.2 3.8;
+}
+
+.map__line--river {
+	stroke: #343b52;
+}
+
+.map__blossoms {
+	stroke: #ff9ccb;
+	stroke-dasharray: 4 5;
+}
+
+.map__water {
+	stroke: #15507a;
+}
+
+.map__line--stairs {
+	stroke: #fff2d6;
+}
+
+.map__steps {
+	stroke: #8a6a3c;
+	stroke-dasharray: 1 1;
 }
 
 .map__fir {
@@ -222,11 +237,6 @@
 .map__ribs {
 	stroke: #1746c8;
 	stroke-dasharray: 4 1;
-}
-
-.map__deck {
-	fill: #9a9a9a;
-	fill-opacity: 0.85;
 }
 
 .map__ornament {

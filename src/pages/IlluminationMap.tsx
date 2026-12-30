@@ -3,8 +3,7 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
   addBranch,
   addCorner,
-  FIXED_AREAS,
-  FIXED_DECKS,
+  labelAt,
   measure,
   moveItem,
   type Rect,
@@ -12,11 +11,13 @@ import {
   removeCorner,
   removeLine,
   type Selection,
+  startOf,
   turnPlace
 } from '../games/illumination/mapEdit';
 import {
   type Layout,
   type Line,
+  type LineKind,
   MAP_PLANS,
   type MapPlan,
   PLACES,
@@ -30,7 +31,19 @@ import './IlluminationMap.css';
 const pathOf = (plan: MapPlan) => `/illumination-debug/map/${plan.id}`;
 
 const RAINBOW = ['#ff2a3c', '#ff7a1c', '#ffc52e', '#3ee05a', '#22c8f0', '#2f5cff', '#a040ff', '#ff58c4'];
-const LINE_NAMES = { road: '道', tunnel: '青いトンネル', deck: '空中回廊' };
+const LINE_NAMES = {
+  road: '道',
+  tunnel: '青いトンネル',
+  deck: '空中回廊',
+  stairs: '階段',
+  avenue: '金の並木道',
+  river: '川沿いの桜'
+};
+/** 線を描く順。場所の下に敷くものと、上に重ねるもの */
+const LOWER_LINES: readonly LineKind[] = ['river', 'avenue', 'road'];
+const UPPER_LINES: readonly LineKind[] = ['tunnel', 'deck', 'stairs'];
+/** 名前が絵に重なる場所だけ、中心から名前までの距離を変える */
+const LABEL_SHIFT: Partial<Record<Place['id'], number>> = { station: -18, plaza: 22 };
 const PROP_NAMES = { ornament: 'オーナメント', cane: 'キャンディケイン', box: '光の箱' };
 
 /** 曲がり角を通る、なめらかな曲線 */
@@ -73,6 +86,15 @@ const PlaceArt = ({ id }: { id: Place['id'] }) => {
       </>
     );
   }
+  if (id === 'station') return base;
+  if (id === 'plaza') {
+    return (
+      <>
+        {base}
+        <circle cx={3} r={PLAN.plaza.treeRadius} className='map__fir' />
+      </>
+    );
+  }
   if (id === 'aurora') {
     return (
       <>
@@ -105,13 +127,27 @@ const PropArt = ({ prop: { kind, size } }: { prop: Prop }) => {
   );
 };
 
-const LineArt = ({ line: { kind, width, points }, isSelected }: { line: Line; isSelected: boolean }) => {
-  const d = kind === 'tunnel' ? curve(points) : `M${points.join('L')}`;
+const LineArt = ({ line: { kind, width, points, isLoop }, isSelected }: { line: Line; isSelected: boolean }) => {
+  const d = kind === 'tunnel' ? curve(points) : `M${points.join('L')}${isLoop ? 'Z' : ''}`;
   return (
     <>
       {isSelected && <path d={d} strokeWidth={width + 3} className='map__line map__line--selected' />}
       <path d={d} strokeWidth={width} className={`map__line map__line--${kind}`} />
       {kind === 'tunnel' && <path d={d} strokeWidth={width - 3} className='map__line map__ribs' />}
+      {kind === 'stairs' && <path d={d} strokeWidth={width} className='map__line map__steps' />}
+      {/* 点線の真ん中を塗りつぶし、両脇にだけ木が並んで見えるようにする */}
+      {kind === 'avenue' && (
+        <>
+          <path d={d} strokeWidth={width - 4} className='map__line map__keyaki' />
+          <path d={d} strokeWidth={width - 14} className='map__line map__line--avenue' />
+        </>
+      )}
+      {kind === 'river' && (
+        <>
+          <path d={d} strokeWidth={width - 10} className='map__line map__blossoms' />
+          <path d={d} strokeWidth={width - 20} className='map__line map__water' />
+        </>
+      )}
     </>
   );
 };
@@ -131,7 +167,8 @@ const Editor = ({ plan, stack, onChange }: EditorProps) => {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [copyResult, setCopyResult] = useState('');
   const layout = stack[stack.length - 1];
-  const { toTunnel, overlook, toGates, overlaps } = measure(layout);
+  const { toTunnel, toGates, deckLength, hillOverlook, views, stranded, overlaps } = measure(layout);
+  const start = startOf(layout);
   const line = selection?.type === 'line' ? layout.lines.at(selection.index) : undefined;
 
   useEffect(() => {
@@ -201,6 +238,17 @@ const Editor = ({ plan, stack, onChange }: EditorProps) => {
     return line ? LINE_NAMES[line.kind] : null;
   };
 
+  const lineLayer = (kinds: readonly LineKind[]) =>
+    kinds.flatMap((kind) =>
+      layout.lines.map((item, i) =>
+        item.kind === kind ? (
+          <g key={i} className='map__item' onPointerDown={(event) => grab(event, { type: 'line', index: i, point: null })}>
+            <LineArt line={item} isSelected={item === line} />
+          </g>
+        ) : null
+      )
+    );
+
   return (
     <main className='map'>
       <aside className='map__panel'>
@@ -213,7 +261,7 @@ const Editor = ({ plan, stack, onChange }: EditorProps) => {
               aria-current={item.id === plan.id}
               onClick={() => navigate(pathOf(item))}
             >
-              <kbd>{i + 1}</kbd>
+              <kbd>{i < 9 ? i + 1 : '・'}</kbd>
               {item.name}
             </button>
           ))}
@@ -234,11 +282,15 @@ const Editor = ({ plan, stack, onChange }: EditorProps) => {
           <dl className='map__measures'>
             <dt>スタートから青いトンネルの入口まで</dt>
             <dd>{toTunnel === null ? 'なし' : `${toTunnel}m`}</dd>
+            <dt>空中回廊の全長</dt>
+            <dd>{deckLength}m</dd>
             <dt>花の丘を見下ろせる回廊の長さ</dt>
-            <dd>{overlook}m</dd>
+            <dd>{hillOverlook}m</dd>
             <dt>スタートから花のトンネルの入口まで</dt>
             <dd>{toGates}m</dd>
           </dl>
+          <p>回廊から見下ろせる場所: {views.length > 0 ? views.join('、') : 'なし'}</p>
+          <p>取り残された場所: {stranded.length > 0 ? stranded.join('、') : 'なし'}</p>
           {overlaps.length > 0 && <p className='map__warning'>重なり: {overlaps.join('、')}</p>}
         </section>
 
@@ -308,39 +360,21 @@ const Editor = ({ plan, stack, onChange }: EditorProps) => {
           <output>{copyResult}</output>
         </section>
         <p className='map__hint'>
-          場所・道・トンネル・飾りはドラッグで動かせます。線を選ぶと出る丸で曲げられます。灰色の回廊・駅・並木道・広場・川は固定です。
+          駅や広場も含めて、すべてドラッグで動かせます。線を選ぶと出る丸で曲げられます。
         </p>
       </aside>
 
       <svg
         ref={svgRef}
         className='map__view'
-        viewBox='-170 -146 272 284'
+        viewBox='-172 -142 324 276'
         onPointerDown={() => setSelection(null)}
         onPointerMove={drag}
         onPointerUp={release}
         onPointerCancel={release}
       >
         <title>街を真上から見た配置図。上が北</title>
-        <g className='map__fixed'>
-          {FIXED_AREAS.map((area) => (
-            <Box key={`${area.x0},${area.z0}`} rect={area} className={`map__area map__area--${area.kind}`} />
-          ))}
-          {PLAN.avenue.treeXs.flatMap((x) =>
-            PLAN.avenue.rows.flatMap((row) =>
-              [-row, row].map((z) => <circle key={`${x},${z}`} cx={x} cy={z} r={1.6} className='map__keyaki' />)
-            )
-          )}
-          <circle cx={PLAN.plaza.x} cy={PLAN.plaza.z} r={PLAN.plaza.treeRadius} className='map__fir' />
-        </g>
-
-        {layout.lines.map((item, i) =>
-          item.kind === 'road' ? (
-            <g key={i} className='map__item' onPointerDown={(event) => grab(event, { type: 'line', index: i, point: null })}>
-              <LineArt line={item} isSelected={item === line} />
-            </g>
-          ) : null
-        )}
+        {lineLayer(LOWER_LINES)}
         {layout.places.map((item) => (
           <g key={item.id} className='map__item' onPointerDown={(event) => grab(event, { type: 'place', id: item.id })}>
             <g transform={`translate(${item.x} ${item.z}) rotate(${item.turn * 90})`}>
@@ -351,25 +385,7 @@ const Editor = ({ plan, stack, onChange }: EditorProps) => {
             )}
           </g>
         ))}
-        {layout.lines.map((item, i) =>
-          item.kind === 'tunnel' ? (
-            <g key={i} className='map__item' onPointerDown={(event) => grab(event, { type: 'line', index: i, point: null })}>
-              <LineArt line={item} isSelected={item === line} />
-            </g>
-          ) : null
-        )}
-        <g className='map__fixed'>
-          {FIXED_DECKS.map((area) => (
-            <Box key={`${area.x0},${area.z0}`} rect={area} className='map__deck' />
-          ))}
-        </g>
-        {layout.lines.map((item, i) =>
-          item.kind === 'deck' ? (
-            <g key={i} className='map__item' onPointerDown={(event) => grab(event, { type: 'line', index: i, point: null })}>
-              <LineArt line={item} isSelected={item === line} />
-            </g>
-          ) : null
-        )}
+        {lineLayer(UPPER_LINES)}
         {layout.props.map((item, i) => (
           <g
             key={i}
@@ -385,26 +401,23 @@ const Editor = ({ plan, stack, onChange }: EditorProps) => {
         ))}
 
         <g className='map__fixed map__labels'>
-          <text x={-134} y={-18}>
-            駅前
-          </text>
-          <text x={-86} y={2}>
-            金の並木道
-          </text>
-          <text x={PLAN.plaza.x} y={22}>
-            広場とツリー
-          </text>
-          <text x={-24} y={-86}>
-            川沿いの桜
-          </text>
+          {layout.lines.map((item, i) => {
+            if (item.kind !== 'avenue' && item.kind !== 'river') return null;
+            const [x, z] = labelAt(item);
+            return (
+              <text key={i} x={x} y={z + 2}>
+                {LINE_NAMES[item.kind]}
+              </text>
+            );
+          })}
           {layout.places.map(({ id, x, z }) => (
-            <text key={id} x={x} y={z + 16}>
+            <text key={id} x={x} y={z + (LABEL_SHIFT[id] ?? 16)}>
               {PLACES[id].name}
             </text>
           ))}
           {/* スタート地点。矢じりは最初に見ている東を指す */}
-          <path d={`M${PLAN.start.x - 4},-4l10,4l-10,4l3,-4z`} className='map__start' />
-          <text x={PLAN.start.x} y={11}>
+          <path d={`M${start.x - 4},${start.z - 4}l10,4l-10,4l3,-4z`} className='map__start' />
+          <text x={start.x} y={start.z + 11}>
             スタート
           </text>
         </g>

@@ -8,10 +8,10 @@ import { createRandom, type Random } from './random';
 import { floorBulb, mix, row } from './shapes';
 import { bulb, type World, wash } from './world';
 
-const GREEN: Rgb = [0.06, 1, 0.34];
-const TEAL: Rgb = [0.04, 0.7, 0.75];
-const PURPLE: Rgb = [0.5, 0.08, 1];
-const MAGENTA: Rgb = [1, 0.12, 0.6];
+export const GREEN: Rgb = [0.06, 1, 0.34];
+export const TEAL: Rgb = [0.04, 0.7, 0.75];
+export const PURPLE: Rgb = [0.5, 0.08, 1];
+export const MAGENTA: Rgb = [1, 0.12, 0.6];
 
 type Curtain = (typeof PLAN.aurora.curtains)[number];
 

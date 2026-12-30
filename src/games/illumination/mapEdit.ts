@@ -1,4 +1,4 @@
-import { type Layout, type Line, PLACES, type Place, type PlaceId, type Point } from './mapPlans';
+import { type Layout, type Line, type LineKind, PLACES, type Place, type PlaceId, type Point } from './mapPlans';
 import { PLAN } from './plan';
 
 export type Selection =
@@ -9,24 +9,12 @@ export type Selection =
 
 export type Rect = { x0: number; z0: number; x1: number; z1: number };
 
-/** 丘の縁からこの距離までの回廊を、花畑を見下ろせる所と数える */
+/** 場所の縁からこの距離までの回廊を、見下ろせる所と数える */
 const LOOKOUT_REACH = 15;
-/** トンネルが場所の縁に触れるのは出入り口なので、これより深く入ったときだけ重なりとみなす */
-const TUNNEL_BITE = 4;
-
-/** 組み替えても動かない床。南側の通りと藤の広場への道は、線として動かせるので含めない */
-export const FIXED_AREAS = PLAN.areas.filter(({ kind, z0 }) => {
-  if (kind === 'street' || kind === 'stairs') return z0 < 30;
-  return kind === 'station' || kind === 'avenue' || kind === 'plaza' || kind === 'river';
-});
-export const FIXED_DECKS = PLAN.decks.filter(({ z0 }) => z0 < 50);
-
-const FIXED_BLOCKS: readonly { name: string; rect: Rect }[] = [
-  { name: '駅前', rect: { x0: -150, z0: -30, x1: -118, z1: 30 } },
-  { name: '並木道', rect: { x0: -118, z0: -12, x1: -30, z1: 12 } },
-  { name: '広場', rect: PLAN.square },
-  { name: '川沿い', rect: { x0: -118, z0: -104, x1: 74, z1: -72 } }
-];
+/** トンネルなどが場所の縁に触れるのは出入り口なので、これより深く入ったときだけ重なりとみなす */
+const BITE = 4;
+/** 場所の上を通せない線。道・階段・回廊は重なってよい */
+const SOLID_LINES: Partial<Record<LineKind, string>> = { tunnel: 'トンネル', avenue: '並木道', river: '川' };
 
 export const rectOf = ({ id, x, z, turn }: Place): Rect => {
   const { width, depth } = PLACES[id];
@@ -62,12 +50,23 @@ export const turnPlace = (layout: Layout, id: PlaceId): Layout => ({
 
 const middle = ([ax, az]: Point, [bx, bz]: Point): Point => [Math.round((ax + bx) / 2), Math.round((az + bz) / 2)];
 
+/** 一番長い区間が、何番目の角から始まるか */
+const longestAt = (points: readonly Point[]) => {
+  const lengths = points.slice(1).map(([x, z], i) => Math.hypot(x - points[i][0], z - points[i][1]));
+  return lengths.indexOf(Math.max(...lengths));
+};
+
+/** 線の名前を書く位置 */
+export const labelAt = ({ points }: Line): Point => {
+  const at = longestAt(points);
+  return middle(points[at], points[at + 1]);
+};
+
 /** 一番長い区間の真ん中に、曲がり角を足す */
 export const addCorner = (layout: Layout, index: number): Layout =>
   updateLine(layout, index, (line) => {
     const { points } = line;
-    const lengths = points.slice(1).map(([x, z], i) => Math.hypot(x - points[i][0], z - points[i][1]));
-    const at = lengths.indexOf(Math.max(...lengths));
+    const at = longestAt(points);
     return { ...line, points: points.toSpliced(at + 1, 0, middle(points[at], points[at + 1])) };
   });
 
@@ -82,6 +81,7 @@ export const addBranch = (layout: Layout, index: number, point: number | null): 
   const [x, z] = line.points[point ?? Math.floor(line.points.length / 2)];
   const branch: Line = {
     ...line,
+    isLoop: false,
     points: [
       [x, z],
       [x + 14, z + 14],
@@ -97,15 +97,17 @@ export const removeLine = (layout: Layout, index: number): Layout => ({
 });
 
 /** 線の上を約1mおきにたどった点 */
-const walkAlong = (points: readonly Point[]) =>
-  points.slice(1).flatMap(([x, z], i) => {
-    const [fromX, fromZ] = points[i];
+const walkAlong = ({ points, isLoop }: Line) => {
+  const stops = isLoop ? [...points, points[0]] : points;
+  return stops.slice(1).flatMap(([x, z], i) => {
+    const [fromX, fromZ] = stops[i];
     const steps = Math.max(1, Math.round(Math.hypot(x - fromX, z - fromZ)));
     return Array.from({ length: steps }, (_, step): Point => {
       const t = (step + 0.5) / steps;
       return [fromX + (x - fromX) * t, fromZ + (z - fromZ) * t];
     });
   });
+};
 
 const distanceTo = ({ x0, z0, x1, z1 }: Rect, [x, z]: Point) =>
   Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
@@ -119,56 +121,81 @@ const gateEntrance = ({ id, x, z, turn }: Place): Point => {
 
 const isOverlapping = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
 
-const centerLine = ({ x0, z0, x1, z1 }: Rect): readonly Point[] => {
-  const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2];
-  if (x1 - x0 > z1 - z0) {
-    return [
-      [x0, z],
-      [x1, z]
-    ];
-  }
-  return [
-    [x, z0],
-    [x, z1]
-  ];
-};
-
 const findOverlaps = ({ places, lines }: Layout) => {
-  const blocks = [...places.map((item) => ({ name: PLACES[item.id].name, rect: rectOf(item) })), ...FIXED_BLOCKS];
-  const pairs = places.flatMap((_, i) =>
+  const blocks = places.map((item) => ({ name: PLACES[item.id].name, rect: rectOf(item) }));
+  const pairs = blocks.flatMap((block, i) =>
     blocks
       .slice(i + 1)
-      .filter(({ rect }) => isOverlapping(blocks[i].rect, rect))
-      .map(({ name }) => `${blocks[i].name}と${name}`)
+      .filter(({ rect }) => isOverlapping(block.rect, rect))
+      .map(({ name }) => `${block.name}と${name}`)
   );
-  const steps = lines.filter(({ kind }) => kind === 'tunnel').flatMap(({ points }) => walkAlong(points));
-  const bitten = blocks.filter(({ rect: { x0, z0, x1, z1 } }) =>
-    steps.some(
-      ([x, z]) => x > x0 + TUNNEL_BITE && x < x1 - TUNNEL_BITE && z > z0 + TUNNEL_BITE && z < z1 - TUNNEL_BITE
-    )
-  );
-  return [...pairs, ...bitten.map(({ name }) => `トンネルと${name}`)];
+  const bitten = lines.flatMap((line) => {
+    const lineName = SOLID_LINES[line.kind];
+    if (!lineName) return [];
+    const steps = walkAlong(line);
+    return blocks
+      .filter(({ rect: { x0, z0, x1, z1 } }) =>
+        steps.some(([x, z]) => x > x0 + BITE && x < x1 - BITE && z > z0 + BITE && z < z1 - BITE)
+      )
+      .map(({ name }) => `${lineName}と${name}`);
+  });
+  return [...new Set([...pairs, ...bitten])];
 };
+
+/** 四角の間の、いちばん近い距離 */
+const gapBetween = (a: Rect, b: Rect) =>
+  Math.hypot(Math.max(a.x0 - b.x1, b.x0 - a.x1, 0), Math.max(a.z0 - b.z1, b.z0 - a.z1, 0));
+
+/** 回廊から見下ろせないか、行き止まりになっている見どころ */
+const findStranded = ({ places, lines }: Layout, deckSteps: readonly Point[]) => {
+  const ways = lines
+    .filter(({ kind }) => kind !== 'deck' && kind !== 'stairs')
+    .map((line) => ({ ...line, steps: walkAlong(line) }));
+  const lonelyPlaces = places.filter((item) => {
+    if (item.id === 'station') return false;
+    const rect = rectOf(item);
+    const neighbors = places.filter((other) => other.id !== item.id && gapBetween(rect, rectOf(other)) <= 1);
+    const touching = ways.filter(({ steps, width }) => steps.some((step) => distanceTo(rect, step) <= width / 2 + 1));
+    const isSeen = deckSteps.some((step) => distanceTo(rect, step) <= LOOKOUT_REACH);
+    return !isSeen || neighbors.length + touching.length < 2;
+  });
+  const lonelyLines = ways.filter(
+    ({ kind, steps, width }) =>
+      SOLID_LINES[kind] &&
+      !steps.some(([x, z]) => deckSteps.some(([dx, dz]) => Math.hypot(x - dx, z - dz) <= width / 2 + LOOKOUT_REACH))
+  );
+  const lineNames = new Set(lonelyLines.map(({ kind }) => SOLID_LINES[kind]));
+  return [...lonelyPlaces.map(({ id }) => PLACES[id].name), ...lineNames];
+};
+
+/** スタート地点。駅前の真ん中 */
+export const startOf = ({ places }: Layout): { x: number; z: number } =>
+  places.find(({ id }) => id === 'station') ?? PLAN.start;
 
 /** 導線の良し悪しを比べるための目安。距離はすべて直線で測る */
 export const measure = (layout: Layout) => {
-  const { start } = PLAN;
-  const hills = layout.places.filter(({ id }) => id === 'hill').map(rectOf);
+  const start = startOf(layout);
   const fromStart = ([x, z]: Point) => Math.hypot(x - start.x, z - start.z);
   const mouths = layout.lines
     .filter(({ kind }) => kind === 'tunnel')
     .flatMap(({ points }) => [points[0], points[points.length - 1]])
     .map(fromStart);
-  const deckSteps = [
-    ...FIXED_DECKS.map(centerLine),
-    ...layout.lines.filter(({ kind }) => kind === 'deck').map(({ points }) => points)
-  ].flatMap(walkAlong);
+  const deckSteps = layout.lines.filter(({ kind }) => kind === 'deck').flatMap(walkAlong);
   const gates = layout.places.filter(({ id }) => id === 'cathedral').map(gateEntrance);
+  const overlooked = layout.places
+    .filter(({ id }) => id !== 'station')
+    .map((item) => {
+      const rect = rectOf(item);
+      return { ...item, length: deckSteps.filter((step) => distanceTo(rect, step) <= LOOKOUT_REACH).length };
+    });
   return {
     /** トンネルをすべて消したときは null */
     toTunnel: mouths.length === 0 ? null : Math.round(Math.min(...mouths)),
-    overlook: deckSteps.filter((step) => hills.some((hill) => distanceTo(hill, step) <= LOOKOUT_REACH)).length,
     toGates: Math.round(Math.min(...gates.map(fromStart))),
+    deckLength: deckSteps.length,
+    hillOverlook: overlooked.find(({ id }) => id === 'hill')?.length ?? 0,
+    views: overlooked.filter(({ length }) => length > 0).map(({ id }) => PLACES[id].name),
+    stranded: findStranded(layout, deckSteps),
     overlaps: findOverlaps(layout)
   };
 };

@@ -182,5 +182,5 @@ export const createCrowd = (grid: Grid, material: Material) => {
     figures.update();
   };
 
-  return { mesh: figures.mesh, update, dispose: figures.dispose };
+  return { mesh: figures.mesh, poses: actors.map(({ pose }) => pose), update, dispose: figures.dispose };
 };
