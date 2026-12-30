@@ -13,7 +13,6 @@ const PalmDebug = lazy(() => import('./pages/PalmDebug'));
 const Sistine = lazy(() => import('./pages/Sistine'));
 const Sagrada = lazy(() => import('./pages/Sagrada'));
 const Cub = lazy(() => import('./pages/Cub'));
-const CubDebug = lazy(() => import('./pages/CubDebug'));
 const Illumination = lazy(() => import('./pages/Illumination'));
 const IlluminationDebug = lazy(() => import('./pages/IlluminationDebug'));
 const IlluminationMap = lazy(() => import('./pages/IlluminationMap'));
@@ -87,14 +86,6 @@ const App = () => {
           element={
             <Suspense fallback={<CubMeter percent={0} label='部品を運んでいます' isFinished={false} />}>
               <Cub />
-            </Suspense>
-          }
-        />
-        <Route
-          path='/cub-debug/:kind?/:number?'
-          element={
-            <Suspense fallback={<p role='status'>UI の案を読み込んでいます…</p>}>
-              <CubDebug />
             </Suspense>
           }
         />
